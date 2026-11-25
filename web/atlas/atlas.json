@@ -1,0 +1,114 @@
+{
+  "center_ras_mm": [
+    0.8799681663513184,
+    -23.03358268737793,
+    -79.388427734375
+  ],
+  "half_height": 103.04000091552734,
+  "layers": [
+    {
+      "color": [
+        0.85,
+        0.69,
+        0.6
+      ],
+      "file": "layer-0.gz",
+      "name": "Spinal cord",
+      "visible": true
+    },
+    {
+      "color": [
+        0.94,
+        0.68,
+        0.3
+      ],
+      "file": "layer-1.gz",
+      "name": "Nerve rootlets (C2)",
+      "visible": true
+    },
+    {
+      "color": [
+        0.94,
+        0.68,
+        0.3
+      ],
+      "file": "layer-2.gz",
+      "name": "Nerve rootlets (C3)",
+      "visible": true
+    },
+    {
+      "color": [
+        0.94,
+        0.68,
+        0.3
+      ],
+      "file": "layer-3.gz",
+      "name": "Nerve rootlets (C4)",
+      "visible": true
+    },
+    {
+      "color": [
+        0.94,
+        0.68,
+        0.3
+      ],
+      "file": "layer-4.gz",
+      "name": "Nerve rootlets (C5)",
+      "visible": true
+    },
+    {
+      "color": [
+        0.94,
+        0.68,
+        0.3
+      ],
+      "file": "layer-5.gz",
+      "name": "Nerve rootlets (C6)",
+      "visible": true
+    },
+    {
+      "color": [
+        0.94,
+        0.68,
+        0.3
+      ],
+      "file": "layer-6.gz",
+      "name": "Nerve rootlets (C7)",
+      "visible": true
+    },
+    {
+      "color": [
+        0.94,
+        0.68,
+        0.3
+      ],
+      "file": "layer-7.gz",
+      "name": "Nerve rootlets (C8)",
+      "visible": true
+    }
+  ],
+  "provenance": {
+    "case": "sub-amu02",
+    "changes": "Converted published spinal cord and C2–C8 dorsal rootlet labels to surfaces in the source MRI coordinates. Omitted label 9, outside the documented C2–C8 scope. Centered the mesh scene for display.",
+    "collection": "Spine Generic Public Database",
+    "credit": "Cohen-Adad et al. and Valošek et al.",
+    "license": "CC-BY-4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "release": "r20250310",
+    "sources": [
+      {
+        "file": "sub-amu02_T2w.nii.gz",
+        "sha256": "62e89648fffcefa185ea9b88e5a2456023cb3b6154278c5e619d9401f4be6ceb"
+      },
+      {
+        "file": "sub-amu02_T2w_label-SC_seg.nii.gz",
+        "sha256": "79b1a5e51fc42b153d85769b24136a7699956dc000b37e9e25d82cd6c2750b21"
+      },
+      {
+        "file": "sub-amu02_T2w_desc-staple_label-rootlets_dseg.nii.gz",
+        "sha256": "09054cffdd545b4d10f3bfbeca5c8cbabe2574471246ad83a025b3c88ae8db88"
+      }
+    ],
+    "url": "https://github.com/spine-generic/data-multi-subject/tree/r20250310"
+  }
+}

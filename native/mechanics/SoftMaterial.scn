@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- SI units. A synthetic specimen with a fixed base and a 2 N distributed load. -->
+<Node name="SoftMaterial" dt="0.01" gravity="0 0 0">
+    <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/>
+    <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/>
+    <RequiredPlugin pluginName="Sofa.Component.IO.Mesh"/>
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/>
+    <RequiredPlugin pluginName="Sofa.Component.Mass"/>
+    <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/>
+    <RequiredPlugin pluginName="Sofa.Component.ODESolver.Backward"/>
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.HyperElastic"/>
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer"/>
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant"/>
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/>
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Mapping"/>
+    <DefaultAnimationLoop/>
+    <EulerImplicitSolver rayleighMass="2.0" rayleighStiffness="0.08"/>
+    <CGLinearSolver iterations="80" tolerance="1e-10" threshold="1e-13"/>
+    <RegularGridTopology name="grid" min="-0.010 -0.010 0" max="0.010 0.010 0.032" n="5 5 9"/>
+    <MechanicalObject name="specimen" template="Vec3d"/>
+    <UniformMass totalMass="0.0128"/>
+    <BoxROI name="base" box="-0.011 -0.011 -0.0001 0.011 0.011 0.0001"/>
+    <BoxROI name="top" box="-0.011 -0.011 0.0319 0.011 0.011 0.0321"/>
+    <FixedProjectiveConstraint indices="@base.indices"/>
+    <ConstantForceField indices="@top.indices" totalForce="0 0 -2"/>
+    <Node name="tetrahedra">
+        <MeshTopology name="mesh"/>
+        <Hexa2TetraTopologicalMapping input="@../grid" output="@mesh" swapping="true"/>
+        <TetrahedronHyperelasticityFEMForceField materialName="NeoHookean" ParameterSet="46153.84615 100000"/>
+        <VTKExporter filename="soft-material.vtk" edges="0" triangles="0" quads="0" tetras="1"
+            listening="true" exportAtBegin="true" exportAtEnd="true" exportEveryNumberOfSteps="100"/>
+    </Node>
+</Node>

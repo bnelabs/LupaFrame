@@ -1,0 +1,29 @@
+material {
+    name : "Photographic surface",
+    shadingModel : subsurface,
+    blending : masked,
+    maskThreshold : 0.5,
+    parameters : [
+        { type : sampler3d, name : volume },
+        { type : float3, name : sizeMetres },
+        { type : float4, name : clipPlane },
+        { type : float3, name : tint }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 position = getUserWorldPosition();
+        vec3 normal = getWorldGeometricNormalVector();
+        vec3 inward = position - normal * 0.0015;
+        vec4 optical = texture(materialParams_volume, inward / materialParams.sizeMetres + 0.5);
+        vec3 color = mix(materialParams.tint, optical.rgb / max(0.28, optical.a), 0.74 * optical.a);
+        material.baseColor = vec4(color, step(dot(materialParams.clipPlane.xyz, position), materialParams.clipPlane.w));
+        material.roughness = 0.51;
+        material.reflectance = 0.39;
+        material.subsurfaceColor = vec3(0.34, 0.14, 0.085);
+        material.subsurfacePower = 11.0;
+        material.thickness = 0.74;
+    }
+}

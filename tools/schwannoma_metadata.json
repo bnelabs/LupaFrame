@@ -1,0 +1,13 @@
+{
+  "overview": "The coral area shows a vestibular schwannoma. It grows on a nerve that helps with hearing and balance, near the inner ear.",
+  "provenance": {
+    "collection": "Vestibular-Schwannoma-SEG",
+    "url": "https://doi.org/10.7937/TCIA.9YTJ-5Q73",
+    "licence": "CC BY 4.0",
+    "case_label": "VS-SEG-101",
+    "sequence": "Contrast-enhanced T1-weighted MRI",
+    "segmentation": "Published acoustic neuroma (AN) RTSTRUCT contour matched to the referenced T1 series in the DICOM frame of reference.",
+    "preparation": "The DICOM geometry and contour planes were verified before rasterization. SynthStrip extracted the brain. The labeled region was preserved. The image and masks retain the scanner’s voxel spacing in a cropped RAS grid. Local scan contrast refines the outer brain surface for display.",
+    "space": "Source DICOM geometry converted from LPS to RAS"
+  }
+}

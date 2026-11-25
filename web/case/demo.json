@@ -1,0 +1,49 @@
+{
+  "dimensions": [
+    236,
+    294,
+    188
+  ],
+  "spacing_mm": [
+    0.6,
+    0.6,
+    0.8
+  ],
+  "ras_origin_mm": [
+    -65.76881727281187,
+    -92.0261474609375,
+    -48.09513957272651
+  ],
+  "finding": [
+    143,
+    263,
+    91
+  ],
+  "model_center_mm": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "model_extent_mm": [
+    133.2,
+    168.0,
+    139.20000000000002
+  ],
+  "finding_volume_ml": 7.112,
+  "finding_extent_mm": [
+    25.8,
+    19.8,
+    28.8
+  ],
+  "overview": "The coral area is the meningioma, a growth that starts in the lining around the brain. Here it sits toward the front on the right side.",
+  "provenance": {
+    "collection": "Seoul National University meningioma MRI dataset",
+    "url": "https://doi.org/10.5281/zenodo.5945963",
+    "licence": "CC BY 4.0",
+    "case_label": "One published meningioma case",
+    "sequence": "Contrast-enhanced T1-weighted MRI",
+    "segmentation": "Published binary lesion mask. Two radiologists manually labelled lesions in the source study.",
+    "preparation": "MRI and label affines matched in the source. The released MRI is brain-extracted. Its oblique grid was reformatted to RAS and cropped. MRI uses linear interpolation and display windowing. Masks use nearest neighbour. Local scan contrast refines the outer brain surface for display. The lesion surface follows the published mask.",
+    "space": "Source RAS coordinates after reformatting"
+  }
+}

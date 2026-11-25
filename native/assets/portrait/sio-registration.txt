@@ -1,0 +1,10 @@
+1281: Alignment { signs: [-1.0, 1.0], translation: [9.0, -5.0], correlation: 0.8712589 }
+1345: Alignment { signs: [-1.0, 1.0], translation: [10.0, -5.0], correlation: 0.87690365 }
+1417: Alignment { signs: [-1.0, 1.0], translation: [5.0, -5.0], correlation: 0.8896625 }
+1497: Alignment { signs: [-1.0, 1.0], translation: [5.0, -6.0], correlation: 0.8799852 }
+1577: Alignment { signs: [-1.0, 1.0], translation: [5.0, -6.0], correlation: 0.8801151 }
+1689: Alignment { signs: [-1.0, 1.0], translation: [5.0, -6.0], correlation: 0.8777339 }
+1793: Alignment { signs: [-1.0, 1.0], translation: [4.0, -5.0], correlation: 0.89841086 }
+1881: Alignment { signs: [-1.0, 1.0], translation: [3.0, -5.0], correlation: 0.81353235 }
+1969: Alignment { signs: [-1.0, 1.0], translation: [3.0, -5.0], correlation: 0.9207833 }
+Applied the median x/y translation [5.0, -5.0] mm. Largest difference from a section fit: 5.0 mm.

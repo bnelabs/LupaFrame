@@ -1,0 +1,49 @@
+{
+  "dimensions": [
+    349,
+    425,
+    105
+  ],
+  "spacing_mm": [
+    0.41015625,
+    0.41015625,
+    1.5
+  ],
+  "ras_origin_mm": [
+    -70.97684482764089,
+    -65.90023800076762,
+    -66.0914077758789
+  ],
+  "finding": [
+    232,
+    201,
+    25
+  ],
+  "model_center_mm": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "model_extent_mm": [
+    137.40234375,
+    168.57421875,
+    136.5
+  ],
+  "finding_volume_ml": 0.202,
+  "finding_extent_mm": [
+    14.765625,
+    9.0234375,
+    6.0
+  ],
+  "overview": "The coral area shows a vestibular schwannoma. It grows on a nerve that helps with hearing and balance, near the inner ear.",
+  "provenance": {
+    "collection": "Vestibular-Schwannoma-SEG",
+    "url": "https://doi.org/10.7937/TCIA.9YTJ-5Q73",
+    "licence": "CC BY 4.0",
+    "case_label": "VS-SEG-101",
+    "sequence": "Contrast-enhanced T1-weighted MRI",
+    "segmentation": "Published acoustic neuroma (AN) RTSTRUCT contour matched to the referenced T1 series in the DICOM frame of reference.",
+    "preparation": "The DICOM geometry and contour planes were verified before rasterization. SynthStrip extracted the brain. The labeled region was preserved. The image and masks retain the scanner’s voxel spacing in a cropped RAS grid. Local scan contrast refines the outer brain surface for display.",
+    "space": "Source DICOM geometry converted from LPS to RAS"
+  }
+}

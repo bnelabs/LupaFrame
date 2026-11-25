@@ -1,0 +1,44 @@
+[package]
+name = "lupa-host"
+default-run = "lupa-host"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "lupa-prepare-cervical-atlas"
+required-features = ["atlas-prep"]
+
+[[bin]]
+name = "lupa-prepare-cortex"
+required-features = ["atlas-prep"]
+
+[[bin]]
+name = "lupa-prepare-body"
+required-features = ["atlas-prep"]
+
+[[bin]]
+name = "lupa-prepare-photographs"
+required-features = ["atlas-prep"]
+
+[[bin]]
+name = "lupa-prepare-sio"
+required-features = ["atlas-prep"]
+
+[features]
+atlas-prep = ["dep:fast-surface-nets", "dep:flate2", "dep:glam", "dep:nifti", "dep:png", "dep:sha2", "dep:tiff"]
+
+[dependencies]
+axum = "0.8"
+fast-surface-nets = { version = "0.2", features = ["eval-max-plane"], optional = true }
+flate2 = { version = "1", optional = true }
+glam = { workspace = true, optional = true }
+nifti = { version = "0.18", optional = true }
+png = { version = "0.18", optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = { version = "0.10", optional = true }
+tiff = { version = "0.10", default-features = false, optional = true }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
+tower-http = { version = "0.6", features = ["fs"] }
+uuid = { version = "1", features = ["v4"] }

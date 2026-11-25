@@ -1,0 +1,10 @@
+[package]
+name = "lupa-case"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+flate2 = "1"
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true

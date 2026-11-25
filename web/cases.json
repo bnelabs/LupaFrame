@@ -1,0 +1,16 @@
+[
+  {
+    "id": "meningioma",
+    "name": "Meningioma",
+    "title": "Meningioma consultation",
+    "folder": "case"
+  },
+  {
+    "id": "schwannoma",
+    "name": "Vestibular schwannoma",
+    "title": "Vestibular schwannoma consultation",
+    "folder": "case/schwannoma",
+    "significance": "This nerve carries signals for hearing and balance. Your care team can compare what the scan shows with hearing and balance tests.",
+    "next": "Ask your surgeon what the scan shows about the growth and what they want to check next. Try explaining in your own words where the growth is and which nerve it involves."
+  }
+]

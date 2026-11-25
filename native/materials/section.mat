@@ -1,0 +1,17 @@
+material {
+    name : "Scan section",
+    shadingModel : unlit,
+    blending : masked,
+    doubleSided : true,
+    flipUV : false,
+    maskThreshold : 0.5,
+    requires : [ uv0 ],
+    parameters : [ { type : sampler2d, name : image } ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = texture(materialParams_image, getUV0());
+    }
+}

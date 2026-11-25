@@ -1,0 +1,23 @@
+material {
+    name : "Transparent cortex",
+    shadingModel : lit,
+    blending : fade,
+    transparency : twoPassesOneSide,
+    depthWrite : false,
+    parameters : [
+        { type : float3, name : tint },
+        { type : float, name : opacity }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float rim = pow(1.0 - getNdotV(), 2.2);
+        float veil = 1.0 - materialParams.opacity;
+        float opacity = materialParams.opacity * (1.0 - 0.38 * veil * (1.0 - rim));
+        material.baseColor = vec4(materialParams.tint * opacity, opacity);
+        material.roughness = 0.46;
+        material.reflectance = 0.34;
+    }
+}

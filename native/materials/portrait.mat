@@ -1,0 +1,28 @@
+material {
+    name : "Photographic skin",
+    shadingModel : lit,
+    blending : fade,
+    transparency : twoPassesOneSide,
+    depthWrite : false,
+    parameters : [
+        { type : sampler3d, name : volume },
+        { type : float3, name : sizeMetres },
+        { type : float3, name : tint },
+        { type : float, name : opacity }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 position = getUserWorldPosition();
+        vec3 inward = position - 0.0034 * getWorldGeometricNormalVector();
+        vec4 optical = texture(materialParams_volume, inward / materialParams.sizeMetres + 0.5);
+        vec3 color = mix(materialParams.tint, optical.rgb / max(0.27, optical.a), 0.81 * optical.a);
+        float grazing = pow(1.0 - getNdotV(), 2.0);
+        float opacity = materialParams.opacity * mix(0.65, 1.0, grazing);
+        material.baseColor = vec4(color * opacity, opacity);
+        material.roughness = 0.53;
+        material.reflectance = 0.37;
+    }
+}

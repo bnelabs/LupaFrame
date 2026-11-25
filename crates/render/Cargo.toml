@@ -1,0 +1,10 @@
+[package]
+name = "lupa-render"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+bytemuck = "1"
+glam.workspace = true
+glow = "0.16"
+lupa-case = { path = "../case" }

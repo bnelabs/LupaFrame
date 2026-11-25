@@ -1,0 +1,22 @@
+material {
+    name : "Translucent anatomy",
+    shadingModel : lit,
+    blending : fade,
+    depthWrite : false,
+    parameters : [
+        { type : float3, name : tint },
+        { type : float, name : opacity },
+        { type : float, name : rimWeight }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float rim = pow(1.0 - getNdotV(), 2.2);
+        float opacity = materialParams.opacity * mix(1.0, 0.23 + 0.77 * rim, materialParams.rimWeight);
+        material.baseColor = vec4(materialParams.tint * opacity, opacity);
+        material.roughness = 0.47;
+        material.reflectance = 0.36;
+    }
+}

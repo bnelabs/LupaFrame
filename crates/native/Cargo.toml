@@ -1,0 +1,11 @@
+[package]
+name = "lupa-native"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+flate2 = "1"
+lupa-case = { path = "../case" }
