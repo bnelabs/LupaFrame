@@ -280,3 +280,123 @@ pub unsafe extern "C" fn lf_photographs_drop(photos: *mut LfPhotographs) {
         drop(unsafe { Box::from_raw(photos) });
     }
 }
+
+pub struct NativeProcedure {
+    model: lupa_case::procedure::Procedure,
+    mesh: Option<Mesh>,
+}
+
+#[repr(C)]
+pub struct LfProcedureInfo {
+    label: LfText,
+    age_years: u32,
+    source: LfText,
+    source_url: LfText,
+    series_uid: LfText,
+    dimensions: [u32; 3],
+    spacing_mm: [f32; 3],
+    scene_origin_ras_mm: [f32; 3],
+    tool_path_ras_mm: [[f32; 3]; 2],
+}
+
+#[repr(C)]
+pub struct LfProcedureSlice {
+    rgba: LfBytes,
+    size: [u32; 2],
+    spacing_mm: [f32; 2],
+}
+
+/// The caller passes a NUL-terminated UTF-8 path and, optionally, writable error storage.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lf_procedure_open(
+    path: *const c_char,
+    error: *mut LfBytes,
+) -> *mut NativeProcedure {
+    let result = unsafe { CStr::from_ptr(path) }
+        .to_str()
+        .map_err(|_| "The reference folder path must be UTF-8.".to_owned())
+        .and_then(|path| lupa_case::procedure::Procedure::open(Path::new(path)));
+    match result {
+        Ok(model) => Box::into_raw(Box::new(NativeProcedure { model, mesh: None })),
+        Err(message) => {
+            if let Some(error) = unsafe { error.as_mut() } {
+                *error = LfBytes::owned(message.into_bytes());
+            }
+            ptr::null_mut()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lf_procedure_drop(procedure: *mut NativeProcedure) {
+    if !procedure.is_null() {
+        drop(unsafe { Box::from_raw(procedure) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_procedure_info(procedure: &NativeProcedure) -> LfProcedureInfo {
+    let reference = &procedure.model.reference;
+    LfProcedureInfo {
+        label: reference.label.as_str().into(),
+        age_years: u32::from(reference.age_years),
+        source: reference.source.as_str().into(),
+        source_url: reference.source_url.as_str().into(),
+        series_uid: reference.source_series_uid.as_str().into(),
+        dimensions: reference.grid.dimensions.map(|size| size as u32),
+        spacing_mm: reference.grid.spacing_mm,
+        scene_origin_ras_mm: procedure.model.origin_ras_mm(),
+        tool_path_ras_mm: reference.tool_path_ras_mm,
+    }
+}
+
+#[repr(C)]
+pub struct LfProcedureStep {
+    tip_ras_mm: [f32; 3],
+    bone_changed: bool,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_procedure_seek(
+    procedure: &mut NativeProcedure,
+    progress: f32,
+    diameter_mm: f32,
+) -> LfProcedureStep {
+    let bone_changed = procedure.model.seek(progress, diameter_mm);
+    LfProcedureStep {
+        tip_ras_mm: procedure.model.tip_ras_mm(),
+        bone_changed,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_procedure_removed_mm3(procedure: &NativeProcedure) -> f32 {
+    procedure.model.removed_mm3()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_procedure_mesh(procedure: &mut NativeProcedure, original: bool) -> LfMeshView {
+    LfMeshView::from(&*procedure.mesh.insert(procedure.model.mesh(original)))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_procedure_slice(
+    procedure: &NativeProcedure,
+    plane: u32,
+    index: u32,
+    overlay: bool,
+) -> LfProcedureSlice {
+    let Some(&plane) = Plane::ALL.get(plane as usize) else {
+        return LfProcedureSlice {
+            rgba: LfBytes::owned(Vec::new()),
+            size: [0; 2],
+            spacing_mm: [0.0; 2],
+        };
+    };
+    let section = procedure.model.section(plane, index as usize, overlay);
+    LfProcedureSlice {
+        rgba: LfBytes::owned(section.rgba),
+        size: section.size.map(|size| size as u32),
+        spacing_mm: section.spacing_mm,
+    }
+}

@@ -1,0 +1,22 @@
+material {
+    name : "Reference specimen",
+    shadingModel : lit,
+    blending : masked,
+    maskThreshold : 0.5,
+    parameters : [
+        { type : float3, name : tint },
+        { type : float4, name : clipPlane },
+        { type : float, name : roughness },
+        { type : float, name : metallic }
+    ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float visible = step(dot(materialParams.clipPlane.xyz, getUserWorldPosition()), materialParams.clipPlane.w);
+        material.baseColor = vec4(materialParams.tint, visible);
+        material.roughness = materialParams.roughness;
+        material.metallic = materialParams.metallic;
+        material.reflectance = 0.36;
+    }
+}

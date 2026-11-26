@@ -89,6 +89,7 @@ struct AnatomyView::Impl {
     ColorGrading* grade = nullptr;
     Material* tissue = nullptr;
     Material* ghost = nullptr;
+    Material* specimen = nullptr;
     Material* reveal = nullptr;
     Material* photograph = nullptr;
     Material* portrait = nullptr;
@@ -124,6 +125,7 @@ struct AnatomyView::Impl {
         engine->destroy(studio);
         engine->destroy(tissue);
         engine->destroy(ghost);
+        engine->destroy(specimen);
         engine->destroy(reveal);
         engine->destroy(photograph);
         engine->destroy(portrait);
@@ -258,11 +260,18 @@ struct AnatomyView::Impl {
         }
 
         const bool portraitSkin = style == SurfaceStyle::PhotographicSkin;
-        const bool translucent = style == SurfaceStyle::Skin || style == SurfaceStyle::Transparent || portraitSkin;
+        const bool translucent = style == SurfaceStyle::Skin || style == SurfaceStyle::Transparent
+            || style == SurfaceStyle::ReferenceExterior || portraitSkin;
         const bool photographic = style == SurfaceStyle::Photograph;
-        auto* material = (portraitSkin ? portrait : photographic ? photograph : translucent ? ghost : tissue)->createInstance();
+        const bool solid = style == SurfaceStyle::Bone || style == SurfaceStyle::Instrument;
+        auto* material = (solid ? specimen : portraitSkin ? portrait : photographic ? photograph : translucent ? ghost : tissue)->createInstance();
         material->setParameter("tint", tint);
-        if (translucent) {
+        if (solid) {
+            const bool metal = style == SurfaceStyle::Instrument;
+            material->setParameter("metallic", metal ? 0.76f : 0.0f);
+            material->setParameter("roughness", metal ? 0.31f : 0.72f);
+            material->setParameter("clipPlane", noClip);
+        } else if (translucent) {
             material->setParameter("opacity", opacity);
             if (!portraitSkin) material->setParameter("rimWeight", style == SurfaceStyle::Skin ? 1.0f : 0.0f);
         } else if (photographic) {
@@ -275,7 +284,7 @@ struct AnatomyView::Impl {
             material->setParameter("clipPlane", noClip);
         }
         auto part = build(std::move(vertices), {mesh.indices, mesh.indices + mesh.index_count}, material,
-            shadedFolds || photographic, style == SurfaceStyle::Skin || portraitSkin ? 6 : 4);
+            shadedFolds || photographic || solid, style == SurfaceStyle::Skin || style == SurfaceStyle::ReferenceExterior || portraitSkin ? 6 : 4);
         part.translucent = translucent;
         anatomy.push_back(part);
     }
@@ -308,6 +317,7 @@ AnatomyView::AnatomyView(const std::filesystem::path& assets, void* metalLayer,
     p.view->setCamera(p.camera);
     p.tissue = readMaterial(*p.engine, assets / "tissue.filamat");
     p.ghost = readMaterial(*p.engine, assets / "ghost.filamat");
+    p.specimen = readMaterial(*p.engine, assets / "specimen.filamat");
     p.reveal = readMaterial(*p.engine, assets / "reveal.filamat");
     p.photograph = readMaterial(*p.engine, assets / "photograph.filamat");
     p.portrait = readMaterial(*p.engine, assets / "portrait.filamat");
@@ -378,6 +388,22 @@ void AnatomyView::showPhotographs(LfMeshView mesh, const LfPhotoView& grid, bool
     material->setParameter("volume", p.photographicVolume, smooth);
     material->setParameter("sizeMetres", float3(width * grid.spacing_mm[0], height * grid.spacing_mm[1],
         depth * grid.spacing_mm[2]) * mm);
+}
+
+void AnatomyView::replaceLayer(unsigned index, const AnatomyLayer& layer) {
+    auto& p = *impl_;
+    p.add(layer.mesh, float3(layer.color[0], layer.color[1], layer.color[2]), false, layer.style, layer.opacity);
+    std::swap(p.anatomy.at(index), p.anatomy.back());
+    p.release(p.anatomy.back());
+    p.anatomy.pop_back();
+}
+
+void AnatomyView::translateLayer(unsigned index, std::array<float, 3> positionMm) {
+    auto& p = *impl_;
+    const auto entity = p.anatomy.at(index).entity;
+    auto& transforms = p.engine->getTransformManager();
+    const float3 position{positionMm[0] * mm, positionMm[1] * mm, positionMm[2] * mm};
+    transforms.setTransform(transforms.getInstance(entity), mat4f::translation(position));
 }
 
 void AnatomyView::showFinding(bool visible) {

@@ -4,6 +4,7 @@ use flate2::read::GzDecoder;
 use serde::Deserialize;
 
 pub mod mechanics;
+pub mod procedure;
 pub mod section;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

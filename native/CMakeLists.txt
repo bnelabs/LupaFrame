@@ -24,7 +24,7 @@ foreach(component filament backend filabridge filaflat filamat geometry shaders 
 endforeach()
 
 set(compiled_materials)
-foreach(name tissue section ghost photograph portrait reveal)
+foreach(name tissue section ghost photograph portrait reveal specimen)
     set(output "${CMAKE_CURRENT_BINARY_DIR}/materials/${name}.filamat")
     add_custom_command(OUTPUT "${output}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/materials"
@@ -42,7 +42,7 @@ add_custom_command(OUTPUT "${studio}/studio_ibl.ktx"
     COMMAND "${FILAMENT_ROOT}/bin/cmgen" --quiet --format=ktx --size=128 --deploy=${studio} "${studio}/studio.hdr"
     DEPENDS lupa_studio_light VERBATIM)
 add_custom_target(lupa_materials DEPENDS ${compiled_materials} "${studio}/studio_ibl.ktx")
-add_executable(LupaFrame MACOSX_BUNDLE MacMain.mm AnatomyView.cpp CaseData.cpp Walkthrough.cpp Reference.cpp BodyAtlas.cpp PhotoAtlas.cpp Portrait.cpp Benchmark.cpp)
+add_executable(LupaFrame MACOSX_BUNDLE MacMain.mm AnatomyView.cpp CaseData.cpp Walkthrough.cpp Reference.cpp BodyAtlas.cpp PhotoAtlas.cpp Portrait.cpp Benchmark.cpp ProcedureScene.cpp ProcedureWindow.mm)
 add_dependencies(LupaFrame lupa_materials)
 target_include_directories(LupaFrame SYSTEM PRIVATE "${FILAMENT_ROOT}/include")
 target_compile_options(LupaFrame PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
@@ -59,7 +59,7 @@ set(resources "$<TARGET_BUNDLE_CONTENT_DIR:LupaFrame>/Resources")
 file(GLOB_RECURSE demo_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../web/case/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/../web/atlas/*" "${CMAKE_CURRENT_SOURCE_DIR}/assets/cortex/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/body/*" "${CMAKE_CURRENT_SOURCE_DIR}/assets/photographs/*"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/portrait/*")
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/portrait/*" "${CMAKE_CURRENT_SOURCE_DIR}/assets/procedure/*")
 set_property(TARGET LupaFrame APPEND PROPERTY LINK_DEPENDS ${compiled_materials} ${demo_files}
     "${studio}/studio_ibl.ktx" "${CMAKE_CURRENT_SOURCE_DIR}/../docs/data-sources.md")
 add_custom_command(TARGET LupaFrame POST_BUILD
@@ -72,6 +72,7 @@ add_custom_command(TARGET LupaFrame POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/body" "${resources}/body"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/photographs" "${resources}/photographs"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/portrait" "${resources}/portrait"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/procedure" "${resources}/procedure"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FILAMENT_ROOT}/LICENSE" "${resources}/Filament-LICENSE.txt"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${VTK_SOURCE_LICENSE}" "${resources}/VTK-Copyright.txt"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../docs/data-sources.md"

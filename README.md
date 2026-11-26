@@ -2,6 +2,21 @@
 
 LupaFrame is a consultation viewer with meningioma and vestibular schwannoma demos. Each opens on a translucent body reference and moves into the case's 3D anatomy to reveal the growth. The native macOS app uses Filament on Metal for lighting and camera moves, VTK for scan sections, and Rust for data preparation, case loading and printable geometry.
 
+## Cranial exposure preview
+
+The native app opens a clinician-led reference demonstration for neurosurgery and neurology. Choose **Woman · 59 years** or **Man · 39 years** to load the head and shoulders from that reference's CT. **Play demonstration** moves from the CT-derived exterior to a controlled virtual tool pass. Drag the tool-travel slider to inspect the simulation. Change the tip diameter to recompute removal. **Before** and **Simulation** compare the same view, and the CT pane marks the corresponding removed voxels in teal.
+
+Rust advances the geometric model in physical millimetres and generates the altered bone surface and CT comparison. The simulation estimates the volume intersected by the moving virtual tip in the thresholded cranial bone. The demonstration trajectory is illustrative. Validation against physical removal, tool forces and soft-tissue responses are future work.
+
+Build with `sh tools/build-native.sh`. Open `target/native/LupaFrame.app` or check the two prepared references and the rendered result directly.
+
+```sh
+cargo test --locked --workspace
+target/native/LupaFrame.app/Contents/MacOS/LupaFrame --check-procedure target/native/procedure-review
+```
+
+Launch with `--consultation` to open the original scan consultation interface.
+
 ## Native macOS viewer
 
 On Apple silicon with Xcode tools, CMake, and Rust available, build with `sh tools/build-native.sh`. Open `target/native/LupaFrame.app`. The build keeps its SDK and compiled dependencies under `target`. The app bundle contains its renderer and demo data.
