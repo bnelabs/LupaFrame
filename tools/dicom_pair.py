@@ -157,6 +157,14 @@ def binary_seg(source, headers_only):
     return document, segments
 
 
+def validate_patient_identity(document, images):
+    patient_ids = {str(image.get("PatientID") or "").strip() for image in images}
+    if len(patient_ids) != 1:
+        raise ValueError("The MRI slices have different patient IDs.")
+    if str(document.get("PatientID") or "").strip() not in patient_ids:
+        raise ValueError("The MRI and contour have different patient IDs.")
+
+
 def validate_seg_reference(document, ordered):
     first = ordered[0]
     if not first.get("StudyInstanceUID") or any(frame.get("StudyInstanceUID") != first.StudyInstanceUID for frame in ordered):
@@ -167,6 +175,7 @@ def validate_seg_reference(document, ordered):
         raise ValueError("The MRI slices must share one DICOM Frame of Reference.")
     if document.get("FrameOfReferenceUID") != first.FrameOfReferenceUID:
         raise ValueError("The DICOM SEG and MRI use different Frames of Reference.")
+    validate_patient_identity(document, ordered)
     sop = {str(frame.SOPInstanceUID) for frame in ordered}
     if len(sop) != len(ordered):
         raise ValueError("The image series has duplicate DICOM instances.")
@@ -359,6 +368,7 @@ def matching_regions(rt, ordered, same_study):
         raise ValueError("The structure set and images belong to different DICOM studies.")
     if any(str(frame.FrameOfReferenceUID) != frame_uid for frame in ordered):
         raise ValueError("The image series contains more than one DICOM frame of reference.")
+    validate_patient_identity(rt, ordered)
     regions = {}
     for roi in rt.StructureSetROISequence:
         if str(roi.ReferencedFrameOfReferenceUID) != frame_uid:
