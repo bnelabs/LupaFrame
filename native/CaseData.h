@@ -24,7 +24,20 @@ struct LfVolume {
     const uint8_t* brain;
     const uint8_t* finding;
 };
+struct LfFollowup;
+struct LfMriPreview;
+struct LfMriGeometry {
+    uint32_t dimensions[3];
+    float spacing_mm[3];
+    float ras_origin_mm[3];
+};
 struct LfCaseNotes { LfText overview, collection, licence, sourceUrl, sequence, segmentation, preparation; };
+struct LfScanImage {
+    uint32_t dimensions[2];
+    float spacing_mm[2];
+    uint32_t finding_pixel[2];
+    LfBytes rgba;
+};
 struct LfMeshView {
     const float (*positions)[3];
     size_t vertex_count;
@@ -39,9 +52,20 @@ struct LfPhotoView {
     size_t len;
 };
 LfCase* lf_case_open(const char*, LfBytes*);
+LfText lf_procedure_catalog();
 void lf_case_drop(LfCase*);
 LfVolume lf_case_volume(const LfCase*);
 LfCaseNotes lf_case_notes(const LfCase*);
+LfScanImage lf_case_scan_image(const LfCase*, uint32_t plane, uint32_t index, bool outline);
+LfMriPreview* lf_mri_preview_open(const char*);
+void lf_mri_preview_drop(LfMriPreview*);
+LfMriGeometry lf_mri_preview_geometry(const LfMriPreview*);
+LfScanImage lf_mri_preview_slice(const LfMriPreview*, uint32_t plane, uint32_t index);
+LfFollowup* lf_followup_open(const LfCase*, const char*);
+void lf_followup_drop(LfFollowup*);
+uint32_t lf_followup_days(const LfFollowup*);
+LfScanImage lf_followup_scan_image(const LfCase*, const LfFollowup*, uint32_t plane, uint32_t index,
+    bool preoperative, bool outline);
 LfMeshView lf_case_mesh(const LfCase*, bool finding);
 LfBytes lf_case_stl(const LfCase*, uint32_t plane, uint32_t index);
 void lf_bytes_drop(LfBytes);
@@ -75,6 +99,14 @@ public:
     float slicePosition(Plane plane, float index) const;
     std::array<float, 3> findingPosition() const;
     ScanSection section(Plane plane, float index) const;
+    LfScanImage scanImage(Plane plane, unsigned index, bool outline) const {
+        return lf_case_scan_image(case_.get(), static_cast<uint32_t>(plane), index, outline);
+    }
+    LfFollowup* openFollowup(const char* path) const { return lf_followup_open(case_.get(), path); }
+    LfScanImage comparisonScan(const LfFollowup* followup, Plane plane, unsigned index,
+        bool preoperative, bool outline) const {
+        return lf_followup_scan_image(case_.get(), followup, static_cast<uint32_t>(plane), index, preoperative, outline);
+    }
     void saveSection(const std::filesystem::path& path, Plane plane, unsigned index) const;
     bool checkAlignment() const;
 

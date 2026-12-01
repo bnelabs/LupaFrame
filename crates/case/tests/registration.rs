@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fs, path::Path};
 
-use lupa_case::{Demo, Plane, section};
+use lupa_case::{Demo, Plane, resection::Resection, section};
 
 fn case(folder: &str) -> Demo {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -117,4 +117,38 @@ fn a_local_bundle_loads_and_a_truncated_bundle_fails() {
     assert!(Demo::decode_bundle(&bundle).is_ok());
     bundle.pop();
     assert!(Demo::decode_bundle(&bundle).is_err());
+}
+
+#[test]
+fn meningioma_debulking_preserves_the_registered_tumor_frame() {
+    let demo = case("");
+    let mut model = Resection::new(&demo).unwrap();
+    assert!((model.source_volume_ml() - demo.metadata.finding_volume_ml).abs() < 0.001);
+
+    let bounds = |vertices: &[[f32; 3]]| {
+        vertices.iter().fold(
+            ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]),
+            |(lo, hi), v| {
+                (
+                    std::array::from_fn(|j| lo[j].min(v[j])),
+                    std::array::from_fn(|j| hi[j].max(v[j])),
+                )
+            },
+        )
+    };
+    let (source_low, source_high) = bounds(&demo.finding.positions);
+    let before = model.sample(0.0);
+    let during = model.sample(0.60);
+    let after = model.sample(1.0);
+    let rewind = model.sample(0.0);
+    let (low, high) = bounds(&before.tumor.positions);
+    for j in 0..3 {
+        assert!((low[j] - source_low[j]).abs() < 0.9 && (high[j] - source_high[j]).abs() < 0.9);
+    }
+    assert_eq!(before.removed_voxels, 0);
+    assert!(during.removed_voxels > 0 && after.removed_voxels > during.removed_voxels);
+    assert!(after.removed_ml < model.source_volume_ml());
+    assert!(after.cut_surface.iter().any(|&weight| weight > 0.5));
+    assert_eq!(before.tumor.positions, rewind.tumor.positions);
+    assert_eq!(before.tumor.indices, rewind.tumor.indices);
 }

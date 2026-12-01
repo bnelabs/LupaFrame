@@ -1,7 +1,7 @@
 use std::{
     error::Error,
     ffi::OsStr,
-    fs::{self, File, OpenOptions},
+    fs::{self, DirBuilder},
     io,
     path::{Path, PathBuf},
     process::Command,
@@ -11,14 +11,25 @@ use uuid::Uuid;
 
 const USAGE: &str = "lupa-prepare nifti IMAGE LABEL METADATA OUTPUT.lfcase [BRAIN_MASK]\n\
                      lupa-prepare nrrd IMAGE LABEL METADATA OUTPUT.lfcase [BRAIN_MASK]\n\
-                     lupa-prepare rtstruct SERIES RTSTRUCT ROI METADATA OUTPUT.lfcase BRAIN_MASK";
+                     lupa-prepare rtstruct SERIES RTSTRUCT ROI METADATA OUTPUT.lfcase BRAIN_MASK\n\
+                     lupa-prepare list-rtstruct SERIES RTSTRUCT\n\
+                     lupa-prepare import-rtstruct SERIES RTSTRUCT ROI_NUMBER OUTPUT.lfcase BRAIN_MASK\n\
+                     lupa-prepare preview-mri SERIES OUTPUT.lfmri.gz\n\
+                     lupa-prepare list-dicom-seg SERIES LESION_SEG BRAIN_SEG\n\
+                     lupa-prepare import-dicom-seg SERIES LESION_SEG LESION_NUMBER BRAIN_SEG BRAIN_NUMBER OUTPUT.lfcase [--from-pacs]";
 
 struct Scratch(PathBuf);
 
 impl Scratch {
-    fn new() -> io::Result<Self> {
-        let path = std::env::temp_dir().join(format!("lupaframe-{}", Uuid::new_v4()));
-        fs::create_dir(&path)?;
+    fn new_in(parent: &Path) -> io::Result<Self> {
+        let path = parent.join(format!(".lupaframe-{}", Uuid::new_v4()));
+        let mut builder = DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&path)?;
         Ok(Self(path))
     }
 }
@@ -30,9 +41,27 @@ impl Drop for Scratch {
 }
 
 fn python(script: &str, args: &[&OsStr]) -> Result<(), Box<dyn Error>> {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools");
-    let executable = std::env::var_os("LUPAFRAME_PREP_PYTHON").unwrap_or_else(|| "python3".into());
-    let status = Command::new(executable)
+    let executable = std::env::current_exe()?;
+    let resources = executable
+        .parent()
+        .ok_or("The preparation tool has no parent directory.")?
+        .join("../Resources");
+    let bundled_tools = resources.join("scan-prep");
+    let directory = if bundled_tools.is_dir() {
+        bundled_tools
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools")
+    };
+    let bundled_python = resources.join("scan-python/bin/python3");
+    let mut command = if bundled_python.is_file() {
+        let mut command = Command::new(bundled_python);
+        command.arg("-I");
+        command
+    } else {
+        Command::new(std::env::var_os("LUPAFRAME_PREP_PYTHON").unwrap_or_else(|| "python3".into()))
+    };
+    let status = command
+        .arg("-B")
         .arg(directory.join(script))
         .args(args)
         .status()?;
@@ -50,9 +79,40 @@ fn prepare() -> Result<(), Box<dyn Error>> {
         println!("{USAGE}");
         return Ok(());
     }
-    let workspace = Scratch::new()?;
+    if mode == "preview-mri" && args.len() == 3 {
+        return python(
+            "dicom_pair.py",
+            &[OsStr::new("preview-mri"), &args[1], &args[2]],
+        );
+    }
+    if mode == "list-rtstruct" && args.len() == 3 {
+        return python(
+            "dicom_pair.py",
+            &[&args[1], &args[2], OsStr::new("--list-rois")],
+        );
+    }
+    if mode == "list-dicom-seg" && args.len() == 4 {
+        return python(
+            "dicom_pair.py",
+            &[
+                OsStr::new("seg"),
+                &args[1],
+                &args[2],
+                &args[3],
+                OsStr::new("--list"),
+            ],
+        );
+    }
+    let workspace = Scratch::new_in(&std::env::temp_dir())?;
     let temp = &workspace.0;
-    let (image, label, metadata, output, brain) = match mode {
+    let source_metadata = temp.join("source.json");
+    let (image, label, metadata, output, brain): (
+        PathBuf,
+        PathBuf,
+        &OsStr,
+        &OsStr,
+        Option<PathBuf>,
+    ) = match mode {
         "nifti" if (5..=6).contains(&args.len()) => (
             PathBuf::from(&args[1]),
             PathBuf::from(&args[2]),
@@ -89,6 +149,49 @@ fn prepare() -> Result<(), Box<dyn Error>> {
                 Some(PathBuf::from(&args[6])),
             )
         }
+        "import-rtstruct" if args.len() == 6 => {
+            python(
+                "dicom_pair.py",
+                &[
+                    &args[1],
+                    &args[2],
+                    &args[3],
+                    temp.as_os_str(),
+                    OsStr::new("--roi-number"),
+                ],
+            )?;
+            (
+                temp.join("scan.nii.gz"),
+                temp.join("label.nii.gz"),
+                source_metadata.as_os_str(),
+                args[4].as_os_str(),
+                Some(PathBuf::from(&args[5])),
+            )
+        }
+        "import-dicom-seg" if args.len() == 7 || (args.len() == 8 && args[7] == "--from-pacs") => {
+            let mut options: Vec<&OsStr> = vec![
+                OsStr::new("seg"),
+                &args[1],
+                &args[2],
+                &args[4],
+                OsStr::new("--select"),
+                &args[3],
+                &args[5],
+                OsStr::new("--output"),
+                temp.as_os_str(),
+            ];
+            if args.len() == 8 {
+                options.push(&args[7]);
+            }
+            python("dicom_pair.py", &options)?;
+            (
+                temp.join("scan.nii.gz"),
+                temp.join("label.nii.gz"),
+                source_metadata.as_os_str(),
+                args[6].as_os_str(),
+                Some(temp.join("brain.nii.gz")),
+            )
+        }
         _ => return Err(USAGE.into()),
     };
     let output = Path::new(output);
@@ -98,8 +201,13 @@ fn prepare() -> Result<(), Box<dyn Error>> {
     if output.exists() {
         return Err("Choose an output filename that is unused.".into());
     }
+    let parent = output
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let staging = Scratch::new_in(parent)?;
     let prepared = temp.join("prepared");
-    let bundle = temp.join("case.lfcase");
+    let bundle = staging.0.join("case.lfcase");
     let mut command = vec![
         image.as_os_str(),
         label.as_os_str(),
@@ -112,17 +220,21 @@ fn prepare() -> Result<(), Box<dyn Error>> {
     if let Some(brain) = &brain {
         command.extend([OsStr::new("--brain-mask"), brain.as_os_str()]);
     }
-    python("prepare_case.py", &command)?;
-    let mut destination = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(output)?;
-    if let Err(error) = io::copy(&mut File::open(bundle)?, &mut destination) {
-        drop(destination);
-        let _ = fs::remove_file(output);
-        return Err(error.into());
+    if matches!(mode, "import-rtstruct" | "import-dicom-seg") {
+        command.push(OsStr::new("--preserve-scan"));
     }
-    println!("Case prepared at {}", output.display());
+    if mode == "import-dicom-seg" {
+        command.push(OsStr::new("--registered-labels"));
+    }
+    python("prepare_case.py", &command)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&bundle, fs::Permissions::from_mode(0o600))?;
+    }
+    fs::File::open(&bundle)?.sync_all()?;
+    fs::hard_link(bundle, output)?;
+    println!("Case prepared.");
     Ok(())
 }
 

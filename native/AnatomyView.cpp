@@ -41,7 +41,6 @@ using utils::EntityManager;
 namespace {
 constexpr float mm = 0.001f;
 constexpr float3 cortexTint{0.51f, 0.245f, 0.199f};
-constexpr float3 growthTint{0.80f, 0.087f, 0.053f};
 constexpr float4 noClip{0.0f, 0.0f, 0.0f, 1.0f};
 
 struct Vertex {
@@ -351,13 +350,13 @@ AnatomyView::AnatomyView(const std::filesystem::path& assets, void* metalLayer,
 
 AnatomyView::~AnatomyView() = default;
 
-void AnatomyView::showCase(const CaseData& data) {
+void AnatomyView::showCase(const CaseData& data, std::array<float, 3> findingTint) {
     auto& p = *impl_;
     p.reset();
     p.view->clearFrameHistory(*p.engine);
     p.hasCase = true;
     p.add(data.mesh(false), cortexTint);
-    p.add(data.mesh(true), growthTint, true);
+    p.add(data.mesh(true), {findingTint[0], findingTint[1], findingTint[2]}, true);
 }
 
 void AnatomyView::showReference(std::span<const AnatomyLayer> layers) {

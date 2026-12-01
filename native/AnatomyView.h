@@ -32,7 +32,7 @@ public:
     AnatomyView(const AnatomyView&) = delete;
     AnatomyView& operator=(const AnatomyView&) = delete;
 
-    void showCase(const CaseData& data);
+    void showCase(const CaseData& data, std::array<float, 3> findingTint = {0.80f, 0.087f, 0.053f});
     void showReference(std::span<const AnatomyLayer> layers);
     void showPhotographs(LfMeshView skin, const LfPhotoView& photographs, bool translucent = false,
                          std::span<const AnatomyLayer> inside = {});

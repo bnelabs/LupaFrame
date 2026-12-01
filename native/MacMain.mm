@@ -6,6 +6,7 @@
 #include "BodyAtlas.h"
 #include "PhotoAtlas.h"
 #include "Portrait.h"
+#include "ProcedureLibrary.h"
 #include "ProcedureWindow.h"
 #include "ProcedureScene.h"
 #include "Reference.h"
@@ -1086,7 +1087,10 @@ int main(int argc, const char** argv) {
         app.mainMenu = mainMenu;
         const auto args = NSProcessInfo.processInfo.arguments;
         const bool consultation = [args containsObject:@"--consultation"] || [args containsObject:@"--cortex"];
-        id<NSApplicationDelegate> delegate = consultation ? [LupaApp new] : makeProcedureApp();
+        id<NSApplicationDelegate> delegate;
+        if (consultation) delegate = [LupaApp new];
+        else if ([args containsObject:@"--exposure"]) delegate = makeProcedureApp();
+        else delegate = makeProcedureLibraryApp();
         app.delegate = delegate;
         [app run];
     }
