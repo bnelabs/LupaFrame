@@ -637,6 +637,14 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
         }
         _to = caseShot(*_case, step);
         [self showStep:step];
+        if (step == 2) {
+            // Start on the matching MRI slice and interpolate only the camera.
+            _from.plane = _to.plane;
+            _from.index = _to.index;
+            _from.cut = _to.cut;
+            _shot = _from;
+            [self applyShot];
+        }
     } else if (_sceneNumber == photoScene) {
         _to = _photos->shot(int(selected));
         [self showPhotographStep:int(selected)];
