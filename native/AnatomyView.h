@@ -15,7 +15,7 @@ struct Pose {
     float yaw = 0.60f, pitch = 0.32f, distance = 0.36f;
 };
 
-enum class SurfaceStyle { Tissue, Skin, Transparent, Nerve, Photograph, PhotographicSkin };
+enum class SurfaceStyle { Tissue, Skin, Transparent, Nerve, Photograph, PhotographicSkin, ReferenceExterior, Bone, Instrument };
 
 struct AnatomyLayer {
     LfMeshView mesh;
@@ -32,10 +32,12 @@ public:
     AnatomyView(const AnatomyView&) = delete;
     AnatomyView& operator=(const AnatomyView&) = delete;
 
-    void showCase(const CaseData& data);
+    void showCase(const CaseData& data, std::array<float, 3> findingTint = {0.80f, 0.087f, 0.053f});
     void showReference(std::span<const AnatomyLayer> layers);
     void showPhotographs(LfMeshView skin, const LfPhotoView& photographs, bool translucent = false,
                          std::span<const AnatomyLayer> inside = {});
+    void replaceLayer(unsigned index, const AnatomyLayer& layer);
+    void translateLayer(unsigned index, std::array<float, 3> positionMm);
     void showFinding(bool visible);
     void setBrainOpacity(float opacity);
     void showLayer(unsigned index, bool visible);

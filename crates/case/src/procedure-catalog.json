@@ -1,0 +1,1025 @@
+{
+  "lead": "meningioma",
+  "groups": [
+    {
+      "id": "tumor",
+      "name": "Brain & skull base tumors"
+    },
+    {
+      "id": "spine",
+      "name": "Spine"
+    },
+    {
+      "id": "trauma",
+      "name": "Trauma & intracranial pressure"
+    },
+    {
+      "id": "vascular",
+      "name": "Neurovascular"
+    },
+    {
+      "id": "csf",
+      "name": "CSF & neurologic diagnosis"
+    },
+    {
+      "id": "functional",
+      "name": "Functional & epilepsy"
+    }
+  ],
+  "sources": [
+    {
+      "id": "global",
+      "title": "Global Neurosurgery Initiative",
+      "kind": "Modeled need",
+      "scope": "Worldwide · study published 2019",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/29701548/"
+    },
+    {
+      "id": "germany",
+      "title": "German inpatient neurosurgery analysis",
+      "kind": "Administrative counts",
+      "scope": "Germany · 2023",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12183133/"
+    },
+    {
+      "id": "jns",
+      "title": "Japan Neurosurgical Society registry",
+      "kind": "Registry counts",
+      "scope": "Japan · 2018–2019",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8666296/"
+    },
+    {
+      "id": "jspine",
+      "title": "Japan spine and spinal cord surgery registry",
+      "kind": "Registry counts",
+      "scope": "Japan · 2022",
+      "url": "https://www.jstage.jst.go.jp/article/ssrr/advpub/0/advpub_2025-0254/_article/-char/en"
+    },
+    {
+      "id": "italy-spine",
+      "title": "Italian hospital discharge study",
+      "kind": "Administrative counts",
+      "scope": "Italy · 2001–2019",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/40099462/"
+    },
+    {
+      "id": "pituitary",
+      "title": "Japan pituitary surgery study",
+      "kind": "Administrative counts",
+      "scope": "Japan · July 2010 to March 2016",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/32125502/"
+    },
+    {
+      "id": "biopsy",
+      "title": "Heidelberg University Hospital surgical activity",
+      "kind": "Hospital counts",
+      "scope": "Heidelberg, Germany · 2014–2018",
+      "url": "https://www.klinikum.uni-heidelberg.de/fileadmin/neurochirurgie/pdf/2020/01_100_NCH_LB_20200224_EN_DS_WEB.pdf"
+    },
+    {
+      "id": "neurotrauma",
+      "title": "Global Neurotrauma Outcomes Study",
+      "kind": "Prospective cohort",
+      "scope": "57 countries · 2018–2020",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/35305318/"
+    },
+    {
+      "id": "csdh",
+      "title": "British Neurosurgical Trainee Research Collaborative",
+      "kind": "Prospective cohort",
+      "scope": "UK and Ireland · eight-month cohort published 2017",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/28306417/"
+    },
+    {
+      "id": "mt",
+      "title": "MT-GLASS stroke thrombectomy survey",
+      "kind": "Survey",
+      "scope": "67 countries · study published 2023",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/36883458/"
+    },
+    {
+      "id": "hydro",
+      "title": "Global pediatric hydrocephalus study",
+      "kind": "Modeled incidence",
+      "scope": "Worldwide · study published 2018",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/29701543/"
+    },
+    {
+      "id": "lp",
+      "title": "Medicare lumbar puncture claims study",
+      "kind": "Claims counts",
+      "scope": "United States · 2011 Medicare fee-for-service",
+      "url": "https://doi.org/10.2214/ajr.14.12622"
+    },
+    {
+      "id": "dbs",
+      "title": "National deep brain stimulation study",
+      "kind": "Administrative counts",
+      "scope": "Spain · 2002–2019",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/41827625/"
+    },
+    {
+      "id": "ep-italy",
+      "title": "Italian epilepsy surgery network study",
+      "kind": "Center counts",
+      "scope": "Italy · 2018–2022",
+      "url": "https://epi-care.eu/wp-content/uploads/2025/08/Didato-etal_2025_-Trends-in-epilepsy-surgery-in-Italy-before-and-after-the-COVID-pandemic-A-nationwide-study.pdf"
+    },
+    {
+      "id": "ilae",
+      "title": "International League Against Epilepsy taskforce",
+      "kind": "Survey",
+      "scope": "International · study published 2025",
+      "url": "https://onlinelibrary.wiley.com/doi/10.1111/epi.18199"
+    },
+    {
+      "id": "vs-us",
+      "title": "National Trends in Surgical Resection of Vestibular Schwannomas",
+      "kind": "Administrative count estimate",
+      "scope": "United States · 2001–2014",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/32571146/"
+    },
+    {
+      "id": "cervical-us",
+      "title": "Medicare cervical fusion and arthroplasty study",
+      "kind": "Claims counts",
+      "scope": "United States · 2011–2021 Medicare Part B",
+      "url": "https://doi.org/10.1177/21925682251412809"
+    },
+    {
+      "id": "laminoplasty",
+      "title": "Comparative Utilization of Laminoplasty",
+      "kind": "Administrative cohorts",
+      "scope": "Japan and United States · 2007–2015",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9605747/"
+    }
+  ],
+  "procedures": [
+    {
+      "id": "meningioma",
+      "name": "Meningioma resection",
+      "group": "tumor",
+      "keywords": "dura extra axial brain tumour craniotomy convexity",
+      "purpose": "Remove the dural tumor to relieve its effect on the brain and obtain tissue for diagnosis.",
+      "before": "The example MRI shows a right anterior meningioma against the brain surface. The published label anchors its position in all three planes.",
+      "change": "The surgeon removes the tumor to the extent judged safe. A portion attached to a critical vessel or structure may remain.",
+      "review": "Review the tumor’s contact with the brain surface and identify which vessels would require additional imaging. The example label traces the tumor.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "5,596 meningioma removals were registered in Japan in 2019."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "6,769 inpatient operations for meningeal tumors. The reported category covers multiple meningeal tumor types."
+        },
+        {
+          "source": "global",
+          "basis": "Related category",
+          "summary": "Brain tumors were among the leading contributors to estimated worldwide neurosurgical need."
+        }
+      ],
+      "case": "meningioma"
+    },
+    {
+      "id": "glioma",
+      "name": "Glioma resection",
+      "group": "tumor",
+      "keywords": "gbm glioblastoma astrocytoma oligodendroglioma brain tumour awake mapping",
+      "purpose": "Reduce tumor burden and obtain tissue while preserving neurologic function.",
+      "before": "An infiltrating brain lesion may extend beyond its visibly enhancing portion and approach language or motor networks.",
+      "change": "Resection reduces the accessible tumor. The intended extent depends on the boundaries of functional tissue.",
+      "review": "Distinguish enhancement from surrounding FLAIR signal and review the relevant functional mapping and baseline deficits.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Related category",
+          "summary": "2,325 removals of glioblastoma and 796 removals in the registry’s separate astrocytoma category in 2019."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "7,627 inpatient operations for primary brain tumors, a category that includes gliomas and other tumors."
+        },
+        {
+          "source": "global",
+          "basis": "Related category",
+          "summary": "Brain tumors were among the leading contributors to estimated worldwide neurosurgical need."
+        }
+      ]
+    },
+    {
+      "id": "brain-metastasis",
+      "name": "Brain metastasis resection",
+      "group": "tumor",
+      "keywords": "secondary tumor tumour cancer brain craniotomy edema",
+      "purpose": "Remove an accessible brain metastasis to reduce local mass effect and obtain tissue.",
+      "before": "A secondary lesion may have a distinct enhancing border, surrounding edema, and nearby displaced brain structures.",
+      "change": "Removing the mass leaves a resection cavity. Edema and other lesions are assessed separately.",
+      "review": "Review the dominant lesion, other brain lesions, and the relationship to functional cortex and white matter.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "3,210 removals of metastatic brain tumors in the 2019 registry."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "6,099 inpatient operations for secondary brain tumors. The reported category pools operative techniques."
+        },
+        {
+          "source": "global",
+          "basis": "Related category",
+          "summary": "Brain tumors were among the leading contributors to estimated worldwide neurosurgical need."
+        }
+      ]
+    },
+    {
+      "id": "stereotactic-biopsy",
+      "name": "Stereotactic brain biopsy",
+      "group": "tumor",
+      "keywords": "needle diagnostic pathology brain mass frame frameless tissue sampling",
+      "purpose": "Collect a small tissue specimen to clarify the diagnosis of a brain lesion.",
+      "before": "Imaging identifies a representative target within a lesion that may be deep or difficult to reach.",
+      "change": "A planned trajectory allows sampling at the target. The diagnostic endpoint is tissue for pathology.",
+      "review": "Review target heterogeneity, structures near the route, and how sample results would inform the next discussion.",
+      "evidence": [
+        {
+          "source": "biopsy",
+          "basis": "Procedure",
+          "summary": "The single center documented 67 stereotactic brain biopsies in 2018 and 371 across five years."
+        },
+        {
+          "source": "global",
+          "basis": "Related category",
+          "summary": "Brain tumors were among the leading contributors to estimated worldwide neurosurgical need."
+        }
+      ]
+    },
+    {
+      "id": "pituitary-tss",
+      "name": "Endoscopic transsphenoidal pituitary surgery",
+      "group": "tumor",
+      "keywords": "etss tss sellar pituitary adenoma optic chiasm endonasal skull base",
+      "purpose": "Remove a pituitary-region lesion to address compression or hormone excess, depending on its type.",
+      "before": "An intrasellar or suprasellar lesion can displace the gland and approach the optic chiasm or carotid arteries.",
+      "change": "The endonasal transsphenoidal route reaches the sella. Resection or decompression changes the local relationship of the mass and surrounding structures.",
+      "review": "Review the optic apparatus, cavernous sinus, gland and stalk, and the endocrine and visual endpoints.",
+      "evidence": [
+        {
+          "source": "pituitary",
+          "basis": "Procedure",
+          "summary": "8,140 endoscopic transsphenoidal operations were identified in the national inpatient study."
+        }
+      ]
+    },
+    {
+      "id": "vestibular-schwannoma",
+      "name": "Vestibular schwannoma resection",
+      "group": "tumor",
+      "keywords": "acoustic neuroma vs cpa internal auditory canal iac hearing balance acoustic schwannoma",
+      "purpose": "Remove or reduce a vestibular nerve tumor while accounting for facial and hearing function.",
+      "before": "The example shows an enhancing tumor near the inner ear. Its published contour is registered to the contrast MRI.",
+      "change": "Microsurgery reduces tumor volume. The intended extent depends on its relation to the nerves and brainstem.",
+      "review": "Review the canal, hearing status, facial nerve, and the boundary between the tumor and adjacent structures. The example traces the tumor.",
+      "evidence": [
+        {
+          "source": "vs-us",
+          "basis": "Procedure",
+          "summary": "An estimated 24,380 resections across 2001–2014, with 1,795 in 2014."
+        },
+        {
+          "source": "jns",
+          "basis": "Related category",
+          "summary": "1,483 removals in the broader intracranial schwannoma category in 2019. The table pools sites."
+        },
+        {
+          "source": "global",
+          "basis": "Related category",
+          "summary": "Brain tumors were among the leading contributors to estimated worldwide neurosurgical need."
+        }
+      ],
+      "case": "schwannoma"
+    },
+    {
+      "id": "posterior-fossa-tumor",
+      "name": "Posterior fossa tumor resection",
+      "group": "tumor",
+      "keywords": "pediatric paediatric cerebellar medulloblastoma ependymoma pilocytic fourth ventricle",
+      "purpose": "Remove an operable posterior fossa tumor and address compression of the brainstem or the CSF pathways.",
+      "before": "A cerebellar or fourth-ventricular mass may displace the brainstem and impede CSF flow.",
+      "change": "Tumor removal creates space around the compressed structures. Hydrocephalus is assessed as a separate endpoint.",
+      "review": "Review tumor location, the floor of the fourth ventricle, brainstem and cerebellar peduncles, and follow-up ventricular size.",
+      "evidence": [
+        {
+          "source": "global",
+          "basis": "Related category",
+          "summary": "Brain tumors were among the leading contributors to estimated worldwide neurosurgical need."
+        }
+      ]
+    },
+    {
+      "id": "lumbar-microdiscectomy",
+      "name": "Lumbar microdiscectomy",
+      "group": "spine",
+      "keywords": "disc disk herniation sciatica nerve root radiculopathy",
+      "purpose": "Relieve nerve-root compression from a lumbar disc fragment.",
+      "before": "Displaced disc material contacts or deforms the traversing or exiting nerve root.",
+      "change": "Removing the offending fragment opens space around the affected nerve root.",
+      "review": "Identify the disc level, side and root, then compare the lateral recess or foramen before and after the intended decompression.",
+      "evidence": [
+        {
+          "source": "jspine",
+          "basis": "Related category",
+          "summary": "4,090 posterior discectomies under microscopy in the 2022 registry. The category pools spinal levels."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "46,992 inpatient cases involved removal of intervertebral disc tissue. The study grouped approaches and spinal levels."
+        }
+      ]
+    },
+    {
+      "id": "lumbar-decompression",
+      "name": "Lumbar decompression for stenosis",
+      "group": "spine",
+      "keywords": "laminectomy laminotomy lumbar canal lateral recess foraminotomy",
+      "purpose": "Enlarge the narrowed lumbar canal or lateral recess to decompress neural structures.",
+      "before": "Thickened ligament, facet overgrowth or bony narrowing crowds the cauda equina or lumbar roots.",
+      "change": "Targeted bone and ligament removal enlarges the space available to the nerves.",
+      "review": "Review the affected levels, the central canal and foramina, and which stabilizing structures are preserved.",
+      "evidence": [
+        {
+          "source": "jspine",
+          "basis": "Related category",
+          "summary": "5,680 lumbar spinous process-splitting laminectomies in the 2022 registry. The count covers a decompression technique across indications."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "42,486 inpatient bony decompression cases across spinal levels and approaches."
+        }
+      ]
+    },
+    {
+      "id": "lumbar-fusion",
+      "name": "Posterior lumbar interbody fusion",
+      "group": "spine",
+      "keywords": "plif instrumented cage pedicle screws lumbar fusion instability spondylolisthesis",
+      "purpose": "Stabilize a lumbar motion segment while creating conditions for fusion.",
+      "before": "An unstable or degenerative segment may show slip, loss of disc height, or nerve compression.",
+      "change": "An interbody cage and posterior instrumentation stabilize the segment. Bony fusion is a later biological outcome.",
+      "review": "Compare alignment, neural space and implant position. Review how fusion would be evaluated during follow-up.",
+      "evidence": [
+        {
+          "source": "jspine",
+          "basis": "Procedure",
+          "summary": "10,910 posterior lumbar interbody fusions were recorded in the 2022 registry."
+        },
+        {
+          "source": "italy-spine",
+          "basis": "Related category",
+          "summary": "395,450 discharge records were classified as spinal fusions likely involving implants. The figure pools regions and approaches."
+        }
+      ]
+    },
+    {
+      "id": "acdf",
+      "name": "Anterior cervical discectomy and fusion",
+      "group": "spine",
+      "keywords": "acdf disc disk anterior cervical neck arm myelopathy radiculopathy",
+      "purpose": "Decompress the cervical cord or nerve roots through the front and stabilize the treated segment.",
+      "before": "A disc or osteophyte complex narrows the canal or foramen at one or more cervical levels.",
+      "change": "Removing the compressive tissue creates space. An interbody implant supports the treated segment for fusion.",
+      "review": "Review the compressed level, residual canal or foraminal narrowing, and the position of the implant.",
+      "evidence": [
+        {
+          "source": "cervical-us",
+          "basis": "Procedure",
+          "summary": "403,589 single-level ACDF procedures for Medicare Part B patients, including 34,683 in 2021."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "46,992 inpatient cases involved removal of intervertebral disc tissue. The study grouped approaches and spinal levels."
+        },
+        {
+          "source": "italy-spine",
+          "basis": "Related category",
+          "summary": "395,450 discharge records were classified as spinal fusions likely involving implants. The figure pools regions and approaches."
+        }
+      ]
+    },
+    {
+      "id": "posterior-cervical-fusion",
+      "name": "Posterior cervical decompression and fusion",
+      "group": "spine",
+      "keywords": "pcdf laminectomy instrumented fixation cervical myelopathy neck",
+      "purpose": "Decompress the cervical spinal cord from behind while stabilizing selected levels.",
+      "before": "Multilevel narrowing may crowd the cord where stability or alignment is also a concern.",
+      "change": "Posterior decompression enlarges the canal. Instrumentation stabilizes the selected vertebrae.",
+      "review": "Review sagittal alignment, the levels that need decompression, and the relation of instrumentation to adjacent structures.",
+      "evidence": [
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "42,486 inpatient bony decompression cases across spinal levels and approaches."
+        },
+        {
+          "source": "italy-spine",
+          "basis": "Related category",
+          "summary": "395,450 discharge records were classified as spinal fusions likely involving implants. The figure pools regions and approaches."
+        }
+      ]
+    },
+    {
+      "id": "cervical-laminoplasty",
+      "name": "Cervical laminoplasty",
+      "group": "spine",
+      "keywords": "lamina open door posterior neck myelopathy cervical stenosis",
+      "purpose": "Expand the cervical canal while retaining the posterior arch.",
+      "before": "Several cervical levels can narrow the space around the spinal cord.",
+      "change": "Hinging the laminae open increases the space behind the cord at the selected levels.",
+      "review": "Review cervical alignment and the change in canal caliber across levels.",
+      "evidence": [
+        {
+          "source": "laminoplasty",
+          "basis": "Procedure",
+          "summary": "Laminoplasty represented 43% of the Japanese and 4% of the U.S. cervical myelopathy surgery cohorts."
+        },
+        {
+          "source": "jspine",
+          "basis": "Related category",
+          "summary": "The registry analyzed 158,263 spine and spinal cord surgery cases. Some cases included more than one procedure."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "42,486 inpatient bony decompression cases across spinal levels and approaches."
+        }
+      ]
+    },
+    {
+      "id": "thoracolumbar-fixation",
+      "name": "Thoracolumbar fracture stabilization",
+      "group": "spine",
+      "keywords": "burst fracture trauma pedicle screws spinal fixation thoracic lumbar",
+      "purpose": "Stabilize an injured spinal segment and maintain or restore alignment.",
+      "before": "A fracture may deform a vertebral body, compromise stability, or occupy part of the spinal canal.",
+      "change": "Fixation supports the injured levels. Neural decompression is a separate change when needed.",
+      "review": "Review the fracture pattern, canal and neural structures, alignment, and the span of the construct.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Related category",
+          "summary": "442 fixations for traumatic vertebral compression fractures in 2019, across spinal levels."
+        },
+        {
+          "source": "jspine",
+          "basis": "Related category",
+          "summary": "The registry analyzed 158,263 spine and spinal cord surgery cases. Some cases included more than one procedure."
+        }
+      ]
+    },
+    {
+      "id": "spinal-tumor",
+      "name": "Spinal tumor resection",
+      "group": "spine",
+      "keywords": "intradural extramedullary schwannoma meningioma spine spinal cord tumour",
+      "purpose": "Remove or reduce a spinal tumor to relieve compression and obtain a tissue diagnosis.",
+      "before": "A mass can displace the spinal cord or roots. Its compartment determines how the operation is explained.",
+      "change": "Removing the accessible tumor changes the relationship between the mass and neural tissue. Stability may need separate treatment.",
+      "review": "Identify whether the mass is intramedullary, intradural extramedullary or extradural, and review the structures to preserve.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Related category",
+          "summary": "429 spinal intradural extramedullary tumors had a total or subtotal removal in 2019. This is one spinal tumor compartment."
+        },
+        {
+          "source": "jspine",
+          "basis": "Related category",
+          "summary": "The registry analyzed 158,263 spine and spinal cord surgery cases. Some cases included more than one procedure."
+        }
+      ]
+    },
+    {
+      "id": "kyphoplasty",
+      "name": "Balloon kyphoplasty",
+      "group": "spine",
+      "keywords": "compression fracture osteoporotic cement vertebral augmentation thoracic lumbar",
+      "purpose": "Stabilize a fractured vertebral body in selected patients.",
+      "before": "A compression fracture can reduce vertebral height and alter local alignment.",
+      "change": "Balloon expansion creates a cavity for cement augmentation and may restore some height.",
+      "review": "Review fracture level, posterior wall integrity, body height and the final distribution of cement.",
+      "evidence": [
+        {
+          "source": "jspine",
+          "basis": "Procedure",
+          "summary": "8,274 balloon kyphoplasties were recorded in the 2022 registry."
+        }
+      ]
+    },
+    {
+      "id": "cervical-arthroplasty",
+      "name": "Cervical disc arthroplasty",
+      "group": "spine",
+      "keywords": "cdr cda disc disk replacement artificial motion preserving cervical",
+      "purpose": "Decompress cervical neural structures and retain motion at the treated level with a disc prosthesis.",
+      "before": "A diseased disc and adjacent bone changes can compress a nerve root or the spinal cord.",
+      "change": "Disc removal opens the neural space and the prosthesis replaces the disc at that level.",
+      "review": "Review segment alignment, prosthesis position, and mobility on the appropriate follow-up images.",
+      "evidence": [
+        {
+          "source": "cervical-us",
+          "basis": "Procedure",
+          "summary": "8,012 single-level cervical disc arthroplasties for Medicare Part B patients, including 1,401 in 2021."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "46,992 inpatient cases involved removal of intervertebral disc tissue. The study grouped approaches and spinal levels."
+        },
+        {
+          "source": "jspine",
+          "basis": "Related category",
+          "summary": "The registry analyzed 158,263 spine and spinal cord surgery cases. Some cases included more than one procedure."
+        }
+      ]
+    },
+    {
+      "id": "chronic-sdh",
+      "name": "Burr-hole drainage of chronic subdural hematoma",
+      "group": "trauma",
+      "keywords": "csdh sdh chronic subdural haemorrhage blood burr hole drain",
+      "purpose": "Drain a chronic blood collection to relieve compression of the brain.",
+      "before": "CT shows a subdural collection that may flatten the adjacent brain or shift the midline.",
+      "change": "Evacuation reduces the volume of the collection. A temporary drain can continue drainage after the initial evacuation.",
+      "review": "Compare collection thickness, midline position, and re-expansion over time.",
+      "evidence": [
+        {
+          "source": "csdh",
+          "basis": "Procedure",
+          "summary": "Among 1,205 patients from 26 neurosurgical units, burr-hole craniostomy was the most common procedure at 89%."
+        },
+        {
+          "source": "germany",
+          "basis": "Related category",
+          "summary": "10,755 inpatient subdural drainage cases. This category pools subdural drainage approaches."
+        }
+      ]
+    },
+    {
+      "id": "acute-sdh",
+      "name": "Acute subdural hematoma evacuation",
+      "group": "trauma",
+      "keywords": "asdh acute traumatic subdural haemorrhage craniotomy craniectomy ct",
+      "purpose": "Relieve mass effect from an acute clot beneath the dura.",
+      "before": "CT shows blood between dura and brain, sometimes with midline shift or compressed basal cisterns.",
+      "change": "Evacuation reduces clot volume and creates space around the brain. Swelling may require continued management.",
+      "review": "Compare the clot side and extent, residual collection, midline shift and accompanying brain injury.",
+      "evidence": [
+        {
+          "source": "neurotrauma",
+          "basis": "Procedure",
+          "summary": "407 of 1,635 emergency operations (25%) were evacuations of a supratentorial acute subdural hematoma in this cohort."
+        }
+      ]
+    },
+    {
+      "id": "epidural-hematoma",
+      "name": "Epidural hematoma evacuation",
+      "group": "trauma",
+      "keywords": "edh extradural craniotomy blood haemorrhage trauma ct skull",
+      "purpose": "Remove a clot between the skull and dura to reduce compression of the brain.",
+      "before": "CT shows an extra-axial collection against the inner skull, sometimes with an adjacent fracture.",
+      "change": "The clot is removed and the bleeding source is addressed. The volume pressing on the brain decreases.",
+      "review": "Review the clot’s shape, side, fracture relationship and the space available afterward.",
+      "evidence": [
+        {
+          "source": "neurotrauma",
+          "basis": "Procedure",
+          "summary": "489 of 1,635 emergency operations (30%) were evacuations of a supratentorial extradural hematoma in this cohort."
+        }
+      ]
+    },
+    {
+      "id": "decompressive-craniectomy",
+      "name": "Decompressive craniectomy",
+      "group": "trauma",
+      "keywords": "hemicraniectomy swollen brain high icp decompression refractory pressure stroke trauma",
+      "purpose": "Create space for a swollen brain in selected cases of increased intracranial pressure.",
+      "before": "Swelling crowds the intracranial space after major injury or infarction.",
+      "change": "A skull segment is removed and the dural space is expanded to accommodate swelling.",
+      "review": "Review the decompressed region, pressure trend and how later skull reconstruction relates to this operation.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "1,487 decompressive craniectomies in the traumatic intracranial hemorrhage group in 2019."
+        },
+        {
+          "source": "global",
+          "basis": "Related category",
+          "summary": "Traumatic brain injury was among the leading contributors to modeled neurosurgical need worldwide."
+        }
+      ]
+    },
+    {
+      "id": "cranioplasty",
+      "name": "Cranioplasty",
+      "group": "trauma",
+      "keywords": "skull reconstruction defect implant bone flap decompression",
+      "purpose": "Reconstruct a skull defect to restore protection and contour.",
+      "before": "A prior decompression or other operation left a gap between the skull margins.",
+      "change": "Reconstruction closes the defect with preserved bone or a fitted implant.",
+      "review": "Review the defect edges, adjacent soft tissue and fit of the reconstruction.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "1,213 cranioplasties for a skull defect after external decompression in the trauma section of the 2019 registry."
+        }
+      ]
+    },
+    {
+      "id": "depressed-skull-fracture",
+      "name": "Depressed skull fracture elevation",
+      "group": "trauma",
+      "keywords": "skull fracture elevation debridement bone fragments head injury",
+      "purpose": "Address an inwardly displaced skull fracture when its location or associated injury warrants repair.",
+      "before": "A displaced fragment can impinge on the dura or brain, or accompany an open wound.",
+      "change": "Elevation or reconstruction restores the contour and addresses associated soft-tissue injury where possible.",
+      "review": "Review displacement, depressed fragments, the relationship to venous sinuses, and accompanying intracranial injury.",
+      "evidence": [
+        {
+          "source": "neurotrauma",
+          "basis": "Procedure",
+          "summary": "69 of 154 emergency operations (45%) in the cohort’s low Human Development Index tier were fracture elevations."
+        }
+      ]
+    },
+    {
+      "id": "thrombectomy",
+      "name": "Mechanical thrombectomy for ischemic stroke",
+      "group": "vascular",
+      "keywords": "mt evt lvo ischemic ischaemic clot stroke occlusion perfusion",
+      "purpose": "Restore blood flow beyond a major intracranial arterial obstruction.",
+      "before": "Vascular imaging identifies an occlusion. The downstream territory may have reduced flow.",
+      "change": "An endovascular device removes the obstructing clot. Angiography shows the resulting degree of reperfusion.",
+      "review": "Review occlusion site, ischemic territory and the final reperfusion assessment.",
+      "evidence": [
+        {
+          "source": "mt",
+          "basis": "Procedure",
+          "summary": "The survey assessed thrombectomy access through 887 responses from 67 countries. Access varied substantially across countries."
+        },
+        {
+          "source": "jns",
+          "basis": "Related category",
+          "summary": "12,493 acute endovascular reperfusion treatments for ischemic stroke or TIA in 2019. That registry category includes approaches beyond thrombectomy."
+        }
+      ]
+    },
+    {
+      "id": "aneurysm-clipping",
+      "name": "Microsurgical aneurysm clipping",
+      "group": "vascular",
+      "keywords": "cerebral intracranial aneurysm sah subarachnoid neck clip",
+      "purpose": "Exclude an intracranial aneurysm from the circulation while preserving adjacent arteries.",
+      "before": "The aneurysm neck connects the sac to a parent artery, sometimes near branch origins.",
+      "change": "A clip closes the neck. The intended result is exclusion of the sac with flow maintained through adjacent arteries.",
+      "review": "Review neck geometry, branches and perforators, and how vessel patency and aneurysm closure are verified.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "15,305 intracranial aneurysm neck clippings in the 2019 registry."
+        }
+      ]
+    },
+    {
+      "id": "aneurysm-coiling",
+      "name": "Endovascular aneurysm coiling",
+      "group": "vascular",
+      "keywords": "aneurysm coil embolization embolisation sah subarachnoid stent assisted",
+      "purpose": "Exclude an intracranial aneurysm by filling its sac with coils.",
+      "before": "Vascular imaging shows the sac, its neck and the nearby parent artery or branches.",
+      "change": "Coils support thrombosis within the sac. Some anatomy requires additional support at the neck.",
+      "review": "Review residual neck or sac filling, parent artery patency and follow-up imaging.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "10,671 non-stented and 4,166 stent-assisted aneurysm coiling cases in the 2019 registry."
+        }
+      ]
+    },
+    {
+      "id": "flow-diversion",
+      "name": "Aneurysm flow diversion",
+      "group": "vascular",
+      "keywords": "flow diverter pipeline flow diverting stent cerebral aneurysm",
+      "purpose": "Redirect flow along the parent artery and reduce inflow into an aneurysm.",
+      "before": "A wide-necked or complex aneurysm communicates with the artery across a broad segment.",
+      "change": "The flow-diverting implant covers the neck. Progressive closure of the aneurysm is assessed over time.",
+      "review": "Review parent-vessel geometry, branch origins, device span and the interval study for aneurysm closure.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "543 flow-diverter cases for cerebral aneurysms in the 2019 registry."
+        }
+      ]
+    },
+    {
+      "id": "avm-resection",
+      "name": "Brain arteriovenous malformation resection",
+      "group": "vascular",
+      "keywords": "avm nidus shunt vascular malformation microsurgical removal tangle",
+      "purpose": "Remove a selected arteriovenous malformation to eliminate the abnormal shunt.",
+      "before": "Feeding arteries connect to draining veins through a nidus without the usual capillary bed.",
+      "change": "Resection interrupts the shunt by removing the nidus. A study of the vessels can assess residual flow.",
+      "review": "Review the nidus, its arterial feeders, draining veins, adjacent functional regions and post-treatment angiography.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "909 operative removals of cerebral arteriovenous malformations in the 2019 registry."
+        }
+      ]
+    },
+    {
+      "id": "ich-evacuation",
+      "name": "Minimally invasive intracerebral hematoma evacuation",
+      "group": "vascular",
+      "keywords": "ich intraparenchymal hemorrhage haemorrhage endoscopic stereotactic aspiration clot",
+      "purpose": "Reduce the volume of a selected clot within the brain using a limited access corridor.",
+      "before": "CT defines the clot’s location, size and relationship to critical tissue and the ventricles.",
+      "change": "Evacuation decreases clot volume through the chosen corridor. The extent of removal is assessed on imaging.",
+      "review": "Compare remaining clot and adjacent tissue, and distinguish the surgical corridor from the hematoma itself.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Related category",
+          "summary": "7,900 hematoma removals for hypertensive intracerebral hemorrhage in 2019. The category pools removal techniques."
+        }
+      ]
+    },
+    {
+      "id": "carotid-endarterectomy",
+      "name": "Carotid endarterectomy",
+      "group": "vascular",
+      "keywords": "cea carotid stenosis atherosclerosis stroke plaque neck revascularization",
+      "purpose": "Remove plaque from a narrowed extracranial carotid artery in selected patients.",
+      "before": "The carotid lumen is narrowed by plaque near the bifurcation.",
+      "change": "Plaque removal enlarges the lumen. Evaluation afterward can assess patency and flow.",
+      "review": "Review stenosis location and extent, the artery above the treated segment and follow-up vascular imaging.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "4,053 endarterectomies for cervical carotid stenosis in the 2019 registry."
+        }
+      ]
+    },
+    {
+      "id": "carotid-stenting",
+      "name": "Carotid artery stenting",
+      "group": "vascular",
+      "keywords": "cas extracranial carotid stenosis angioplasty stent stroke plaque",
+      "purpose": "Support a narrowed extracranial carotid artery with an endovascular implant.",
+      "before": "A stenotic carotid segment restricts the lumen and may have irregular plaque.",
+      "change": "A stent expands and supports the treated segment while the plaque remains in the wall.",
+      "review": "Review pre- and post-treatment lumen caliber, stent position and downstream arteries.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "8,471 carotid stenting cases for cervical carotid stenosis in the 2019 registry."
+        }
+      ]
+    },
+    {
+      "id": "vp-shunt",
+      "name": "Ventriculoperitoneal shunt placement",
+      "group": "csf",
+      "keywords": "vp vps nph hydrocephalus cerebrospinal fluid valve ventricles catheter",
+      "purpose": "Divert excess cerebrospinal fluid from a brain ventricle to the abdomen.",
+      "before": "Ventricles may enlarge when CSF circulation or absorption is impaired.",
+      "change": "The implanted catheter and valve create a regulated drainage pathway to the peritoneal cavity.",
+      "review": "Review ventricular anatomy, the catheter and valve positions, and appropriate clinical and imaging follow-up.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "4,896 VP shunt cases for acquired secondary hydrocephalus and 2,221 for idiopathic normal-pressure hydrocephalus in 2019."
+        },
+        {
+          "source": "hydro",
+          "basis": "Related category",
+          "summary": "The study estimated nearly 400,000 new pediatric hydrocephalus cases worldwide per year. Its unit was new diagnoses."
+        }
+      ]
+    },
+    {
+      "id": "shunt-revision",
+      "name": "CSF shunt revision",
+      "group": "csf",
+      "keywords": "vp vps hydrocephalus malfunction blockage disconnect catheter shunt replacement",
+      "purpose": "Restore a functioning CSF drainage route when an existing shunt malfunctions.",
+      "before": "The system may have an obstructed, disconnected or otherwise malfunctioning component.",
+      "change": "One or more components are replaced or revised, depending on what the evaluation finds.",
+      "review": "Review device continuity, which component changed, and whether symptoms and imaging respond.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "559 shunt revisions in the acquired secondary hydrocephalus group in 2019."
+        },
+        {
+          "source": "hydro",
+          "basis": "Related category",
+          "summary": "The study estimated nearly 400,000 new pediatric hydrocephalus cases worldwide per year. Its unit was new diagnoses."
+        }
+      ]
+    },
+    {
+      "id": "evd",
+      "name": "External ventricular drain placement",
+      "group": "csf",
+      "keywords": "evd ventriculostomy intracranial pressure drain csf acute hydrocephalus",
+      "purpose": "Drain cerebrospinal fluid temporarily and allow ventricular pressure monitoring.",
+      "before": "Acute hydrocephalus or blood near the ventricular pathways can interfere with CSF flow.",
+      "change": "A ventricular catheter connects to an external drainage system for monitored fluid diversion.",
+      "review": "Review ventricular anatomy, catheter position, and how pressure and drainage trends relate to the clinical course.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "3,394 ventricular drainage cases in the acquired secondary hydrocephalus group in 2019."
+        }
+      ]
+    },
+    {
+      "id": "etv",
+      "name": "Endoscopic third ventriculostomy",
+      "group": "csf",
+      "keywords": "etv internal diversion obstructive hydrocephalus third ventricle stoma aqueduct",
+      "purpose": "Create an internal CSF route around an obstruction in selected forms of hydrocephalus.",
+      "before": "An obstruction limits flow through the ventricular system upstream of the normal outlet.",
+      "change": "An opening in the floor of the third ventricle lets CSF reach the basal cisterns through a new route.",
+      "review": "Review the obstruction, the anatomy of the third ventricular floor, nearby vessels, and evidence of flow afterward.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "468 third ventriculostomies in acquired secondary hydrocephalus and 131 in congenital hydrocephalus in 2019."
+        },
+        {
+          "source": "hydro",
+          "basis": "Related category",
+          "summary": "The study estimated nearly 400,000 new pediatric hydrocephalus cases worldwide per year. Its unit was new diagnoses."
+        }
+      ]
+    },
+    {
+      "id": "lumbar-puncture",
+      "name": "Diagnostic lumbar puncture",
+      "group": "csf",
+      "keywords": "lp spinal tap csf diagnostic sample opening pressure meningitis neurology",
+      "purpose": "Obtain cerebrospinal fluid for laboratory evaluation and measure opening pressure when relevant.",
+      "before": "The intended access is to the lumbar subarachnoid space.",
+      "change": "A sample of CSF is collected. The laboratory findings and any pressure measurement inform the clinical assessment.",
+      "review": "Review what is being measured, what the test can answer, and how results relate to symptoms and other findings.",
+      "evidence": [
+        {
+          "source": "lp",
+          "basis": "Procedure",
+          "summary": "90,785 diagnostic lumbar punctures were billed for Medicare fee-for-service beneficiaries in 2011."
+        }
+      ]
+    },
+    {
+      "id": "dbs",
+      "name": "Deep brain stimulation implantation",
+      "group": "functional",
+      "keywords": "dbs parkinson dystonia essential tremor electrodes movement disorders",
+      "purpose": "Modulate a selected brain circuit to address movement symptoms.",
+      "before": "The target is a deep brain structure chosen in relation to the disorder and the symptoms being treated.",
+      "change": "Implanted leads connect to a pulse generator. Programming shapes the later stimulation effect.",
+      "review": "Review lead location, nearby structures and symptom-specific goals for programming.",
+      "evidence": [
+        {
+          "source": "dbs",
+          "basis": "Procedure",
+          "summary": "4,883 DBS electrode implantation admissions for Parkinson’s disease, essential tremor or dystonia."
+        }
+      ]
+    },
+    {
+      "id": "temporal-epilepsy",
+      "name": "Temporal lobe epilepsy resection",
+      "group": "functional",
+      "keywords": "tle anterior temporal lobectomy temporal seizure amygdalohippocampectomy",
+      "purpose": "Resect temporal tissue involved in generating drug-resistant seizures.",
+      "before": "Imaging, EEG and other tests can identify a temporal seizure onset zone and its relation to memory or language networks.",
+      "change": "The agreed temporal tissue is removed. The intended seizure endpoint is assessed during follow-up.",
+      "review": "Review concordance of localization, memory and language considerations, and the planned extent of tissue removal.",
+      "evidence": [
+        {
+          "source": "ep-italy",
+          "basis": "Procedure",
+          "summary": "393 unilobar temporal procedures, 63.3% of 621 adult operations at reporting epilepsy surgery centers."
+        },
+        {
+          "source": "ilae",
+          "basis": "Related category",
+          "summary": "Respondents reported a median of 10 resection or disconnection cases annually. The median combines techniques."
+        }
+      ]
+    },
+    {
+      "id": "extratemporal-epilepsy",
+      "name": "Extratemporal epilepsy resection",
+      "group": "functional",
+      "keywords": "seizure focal lesionectomy frontal parietal occipital corticectomy",
+      "purpose": "Remove an identified seizure-generating region outside the temporal lobe.",
+      "before": "The suspected onset zone may be near eloquent cortex or important white matter pathways.",
+      "change": "Resection follows the agreed epileptogenic region and its functional limits.",
+      "review": "Review imaging and EEG concordance, functional boundaries, and what follow-up measures will show.",
+      "evidence": [
+        {
+          "source": "ep-italy",
+          "basis": "Procedure",
+          "summary": "129 adult and 246 pediatric unilobar extratemporal operations at reporting centers."
+        },
+        {
+          "source": "ilae",
+          "basis": "Related category",
+          "summary": "Respondents reported a median of 10 resection or disconnection cases annually. The median combines techniques."
+        }
+      ]
+    },
+    {
+      "id": "seeg",
+      "name": "Stereo-EEG implantation",
+      "group": "functional",
+      "keywords": "seeg stereo electroencephalography depth electrodes intracranial invasive recording phase ii",
+      "purpose": "Record intracranial seizure activity to test hypotheses about where seizures start and spread.",
+      "before": "Presurgical evaluation identifies candidate regions or pathways that need direct recording.",
+      "change": "Stereotactically placed depth electrodes sample defined regions. Seizure recordings contribute to later treatment decisions.",
+      "review": "Review sampling coverage, paths relative to vessels and what the recordings could distinguish.",
+      "evidence": [
+        {
+          "source": "ilae",
+          "basis": "Procedure",
+          "summary": "145 survey respondents placed stereo-EEG electrodes during a year. The survey counted respondents who reported use."
+        },
+        {
+          "source": "ep-italy",
+          "basis": "Related category",
+          "summary": "145 adult and 111 pediatric invasive recordings in the combined stereo-EEG or subdural-grid category."
+        }
+      ]
+    },
+    {
+      "id": "vns",
+      "name": "Vagus nerve stimulation implantation",
+      "group": "functional",
+      "keywords": "vns epilepsy palliative pulse generator left vagus nerve seizures",
+      "purpose": "Intermittently stimulate the vagus nerve as an adjunct treatment for epilepsy.",
+      "before": "Drug-resistant seizures persist and the treatment strategy includes neuromodulation.",
+      "change": "A lead around the cervical vagus nerve connects to a pulse generator. Programming follows implantation.",
+      "review": "Review lead and generator locations and the seizure outcomes tracked during follow-up.",
+      "evidence": [
+        {
+          "source": "ep-italy",
+          "basis": "Procedure",
+          "summary": "128 adult and 118 pediatric VNS implantations at reporting Italian centers."
+        }
+      ]
+    },
+    {
+      "id": "microvascular-decompression",
+      "name": "Microvascular decompression",
+      "group": "functional",
+      "keywords": "mvd trigeminal neuralgia hemifacial spasm cranial nerve vascular compression",
+      "purpose": "Separate an offending vessel from a symptomatic cranial nerve in selected patients.",
+      "before": "A vessel can contact the trigeminal or facial nerve near its brainstem entry or exit zone.",
+      "change": "Repositioning the vessel or maintaining separation changes the nerve–vessel relationship.",
+      "review": "Review which nerve is involved, the site of contact, and the related symptom and cranial nerve findings.",
+      "evidence": [
+        {
+          "source": "jns",
+          "basis": "Procedure",
+          "summary": "1,330 decompressions for trigeminal neuralgia and 1,815 for hemifacial spasm in the 2019 registry."
+        }
+      ]
+    }
+  ]
+}

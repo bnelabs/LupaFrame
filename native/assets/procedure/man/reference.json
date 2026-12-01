@@ -1,0 +1,34 @@
+{
+  "age_years": 39,
+  "dimensions": [
+    145,
+    178,
+    186
+  ],
+  "label": "Man",
+  "ras_origin_mm": [
+    -106.5,
+    -100.5,
+    -201.0
+  ],
+  "source": "NLM Visible Human Project",
+  "source_series_uid": "1.3.6.1.4.1.5962.1.3.32.4.1672334394.26545",
+  "source_url": "https://portal.imaging.datacommons.cancer.gov/collections/nlm_visible_human_project/",
+  "spacing_mm": [
+    1.5,
+    1.5,
+    1.0
+  ],
+  "tool_path_ras_mm": [
+    [
+      52.8,
+      -44.216,
+      -138.0
+    ],
+    [
+      34.05,
+      -26.966,
+      -138.0
+    ]
+  ]
+}

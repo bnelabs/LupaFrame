@@ -3,7 +3,10 @@ use std::io::Read;
 use flate2::read::GzDecoder;
 use serde::Deserialize;
 
+pub mod catalog;
 pub mod mechanics;
+pub mod procedure;
+pub mod resection;
 pub mod section;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

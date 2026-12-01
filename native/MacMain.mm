@@ -6,6 +6,9 @@
 #include "BodyAtlas.h"
 #include "PhotoAtlas.h"
 #include "Portrait.h"
+#include "ProcedureLibrary.h"
+#include "ProcedureWindow.h"
+#include "ProcedureScene.h"
 #include "Reference.h"
 #include "Walkthrough.h"
 
@@ -1069,6 +1072,11 @@ int main(int argc, const char** argv) {
                 return runBenchmark(NSBundle.mainBundle.resourcePath.fileSystemRepresentation, argv[2], mode);
             } catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
         }
+        if (argc == 3 && strcmp(argv[1], "--check-procedure") == 0) {
+            try {
+                return checkProcedure(NSBundle.mainBundle.resourcePath.fileSystemRepresentation, argv[2]);
+            } catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
+        }
         NSApplication* app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         auto* mainMenu = [NSMenu new];
@@ -1077,7 +1085,12 @@ int main(int argc, const char** argv) {
         [appItem.submenu addItemWithTitle:@"Quit LupaFrame" action:@selector(terminate:) keyEquivalent:@"q"];
         [mainMenu addItem:appItem];
         app.mainMenu = mainMenu;
-        auto* delegate = [LupaApp new];
+        const auto args = NSProcessInfo.processInfo.arguments;
+        const bool consultation = [args containsObject:@"--consultation"] || [args containsObject:@"--cortex"];
+        id<NSApplicationDelegate> delegate;
+        if (consultation) delegate = [LupaApp new];
+        else if ([args containsObject:@"--exposure"]) delegate = makeProcedureApp();
+        else delegate = makeProcedureLibraryApp();
         app.delegate = delegate;
         [app run];
     }

@@ -2,6 +2,24 @@
 
 Use CC0, public-domain, or attribution-only sources for the built-in cases and reference models. Check the license of the actual scan, labels, mesh, texture, and model weights before reuse. Record the source version, credit, and changes so the assets can be distributed with a paid app and used for mesh export and printing. Patient scans loaded by a clinic remain private cases.
 
+## Cranial exposure reference CT
+
+Courtesy of the U.S. National Library of Medicine. The NLM Visible Human Project CT series are distributed as public-domain reference images through the National Cancer Institute Imaging Data Commons. The two cadaver references are individual examples in the chosen adult 35–64 age band. [NLM Visible Human Project in IDC](https://portal.imaging.datacommons.cancer.gov/collections/nlm_visible_human_project/)
+
+| Preset | CT series UID | Observed source coverage |
+| --- | --- | --- |
+| Woman, 59 years | `1.3.6.1.4.1.5962.1.3.370.2.1672334394.26545` | 985 axial images with 1 mm depth spacing |
+| Man, 39 years | `1.3.6.1.4.1.5962.1.3.32.4.1672334394.26545` | 844 axial images with 1 mm depth spacing |
+
+The packaged preview shows the head and shoulders. The head volume is sampled in axis-aligned RAS at 1.5 × 1.5 × 1 mm. The exterior uses a 1.5 mm isotropic grid from the same series. Preparation uses each source image's position and spacing, applies its CT rescale slope and intercept, and interpolates onto both RAS grids. The bone layer keeps the largest connected region above 400 HU. The display exterior uses the largest connected region above −370 HU, fills enclosed air on axial slices, and applies a display filter before extracting its surface. The CT comparison and tool target share the prepared head grid. The source series and illustrative trajectory are recorded in each `reference.json`.
+
+The two reference assets are packaged with the app. To prepare or replace them from canonical inputs, supply co-located, axis-aligned RAS head and context NIfTI volumes in millimetres, plus a manifest with the reference identity and trajectory fields from the packaged JSON.
+
+```sh
+cargo run --locked --release -p lupa-host --features atlas-prep --bin lupa-prepare-procedure -- \
+    head-ras.nii.gz context-ras.nii.gz manifest.json new-reference-folder
+```
+
 ## In the prototype
 
 | Source | Content and preparation | License |

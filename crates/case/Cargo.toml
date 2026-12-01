@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+fast-surface-nets = { version = "0.2", features = ["eval-max-plane"] }
 flate2 = "1"
 glam.workspace = true
 serde.workspace = true

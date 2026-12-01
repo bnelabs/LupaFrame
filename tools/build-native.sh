@@ -2,7 +2,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 repo=$(pwd)
-deps="$repo/target/native-deps"
+target=${LUPA_TARGET_DIR:-$repo/target}
+case "$target" in /*) ;; *) target="$repo/$target" ;; esac
+deps="$target/native-deps"
 jobs=${LUPA_BUILD_JOBS:-6}
 
 if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
@@ -44,9 +46,21 @@ cmake -S "$deps/vtk-src" -B "$deps/vtk-build" \
     -DVTK_MODULE_ENABLE_VTK_ImagingCore=YES
 cmake --build "$deps/vtk-build" --parallel "$jobs"
 
-cargo build --locked --release -p lupa-native
-cmake -S "$repo/native" -B "$repo/target/native" -DCMAKE_BUILD_TYPE=Release \
+CARGO_TARGET_DIR="$target" cargo build --locked --release -p lupa-native
+cmake -S "$repo/native" -B "$target/native" -DCMAKE_BUILD_TYPE=Release \
     -DVTK_DIR="$deps/vtk-build" -DFILAMENT_ROOT="$deps/filament" \
-    -DLUPA_RUST_LIBRARY="$repo/target/release/liblupa_native.a"
-cmake --build "$repo/target/native" --parallel "$jobs"
-printf '%s\n' "$repo/target/native/LupaFrame.app"
+    -DVTK_SOURCE_LICENSE="$deps/vtk-src/Copyright.txt" \
+    -DLUPA_RUST_LIBRARY="$target/release/liblupa_native.a" \
+    -DLUPA_REFERENCE_CASES_DIR="${LUPA_REFERENCE_CASES_DIR:-}"
+cmake --build "$target/native" --parallel "$jobs"
+CARGO_TARGET_DIR="$target" cargo build --locked --release -p lupa-host --bin lupa-check-pacs --bin lupa-prepare
+app="$target/native/LupaFrame.app"
+resources="$app/Contents/Resources"
+cp "$target/release/lupa-check-pacs" "$target/release/lupa-prepare" "$app/Contents/MacOS/"
+mkdir -p "$resources/scan-prep"
+cp "$repo/tools/dicom_pair.py" "$repo/tools/prepare_case.py" "$repo/tools/nrrd_volume.py" "$resources/scan-prep/"
+if [ -n "${LUPA_PREP_PYTHON_DIR:-}" ]; then
+    test -x "$LUPA_PREP_PYTHON_DIR/bin/python3"
+    ditto "$LUPA_PREP_PYTHON_DIR" "$resources/scan-python"
+fi
+printf '%s\n' "$app"

@@ -9,6 +9,14 @@ name = "lupa-prepare-cervical-atlas"
 required-features = ["atlas-prep"]
 
 [[bin]]
+name = "lupa-prepare-procedure"
+required-features = ["atlas-prep"]
+
+[[bin]]
+name = "lupa-meningioma-frames"
+required-features = ["atlas-prep"]
+
+[[bin]]
 name = "lupa-prepare-cortex"
 required-features = ["atlas-prep"]
 
@@ -25,13 +33,18 @@ name = "lupa-prepare-sio"
 required-features = ["atlas-prep"]
 
 [features]
-atlas-prep = ["dep:fast-surface-nets", "dep:flate2", "dep:glam", "dep:nifti", "dep:png", "dep:sha2", "dep:tiff"]
+atlas-prep = ["dep:lupa-case", "dep:fast-surface-nets", "dep:flate2", "dep:glam", "dep:nifti", "dep:png", "dep:sha2", "dep:tiff"]
 
 [dependencies]
 axum = "0.8"
+dicom-object = "0.10"
 fast-surface-nets = { version = "0.2", features = ["eval-max-plane"], optional = true }
 flate2 = { version = "1", optional = true }
+futures-util = { version = "0.3", default-features = false }
 glam = { workspace = true, optional = true }
+lupa-case = { path = "../case", optional = true }
+mime = "0.3"
+multer = "3"
 nifti = { version = "0.18", optional = true }
 png = { version = "0.18", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }

@@ -62,27 +62,34 @@ def main():
     parser.add_argument("finding", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--brain-mask", type=Path)
+    parser.add_argument("--preserve-scan", action="store_true", help="Keep the complete MRI field of view in the slice viewer")
+    parser.add_argument("--registered-labels", action="store_true",
+                        help="Map separate mask grids already verified to share the MRI's physical coordinates")
     parser.add_argument("--metadata", type=Path)
     parser.add_argument("--label", type=int, default=1)
     parser.add_argument("--bundle", type=Path, help="Also write a single .lfcase for local import")
     args = parser.parse_args()
     source, finding_source = map(nib.load, (args.t1ce, args.finding))
-    if source.shape != finding_source.shape or not np.allclose(
+    if not args.registered_labels and (source.shape != finding_source.shape or not np.allclose(
         source.affine, finding_source.affine, atol=1e-4
-    ):
+    )):
         raise ValueError("The source mask must align with the T1CE affine.")
     source_labels = np.asanyarray(finding_source.dataobj)
     original_finding = source_labels == args.label
     if args.label == 0 or not original_finding.any():
         raise ValueError("The selected non-background label must be present.")
-    finding_source = nib.Nifti1Image(original_finding.astype(np.uint8), source.affine)
+    finding_affine = finding_source.affine if args.registered_labels else source.affine
+    finding_source = nib.Nifti1Image(original_finding.astype(np.uint8), finding_affine)
 
     # The released case has already been brain-extracted and zeroed outside
     # the specimen. Keep its connected support and fill enclosed signal voids.
     if args.brain_mask:
         brain_source = nib.load(args.brain_mask)
-        if source.shape != brain_source.shape or not np.allclose(source.affine, brain_source.affine, atol=1e-4):
+        if not args.registered_labels and (source.shape != brain_source.shape
+                or not np.allclose(source.affine, brain_source.affine, atol=1e-4)):
             raise ValueError("The brain mask must match the image grid.")
+        if not np.any(np.asanyarray(brain_source.dataobj) > 0.5):
+            raise ValueError("The brain mask is empty.")
     else:
         original_signal = np.asanyarray(source.dataobj)
         native_support = ndimage.binary_fill_holes(largest_component(original_signal > 0))
@@ -98,15 +105,24 @@ def main():
     if not np.allclose(aligned.affine[:3, :3], np.diag(spacing), atol=1e-6):
         raise ValueError("Expected an axis-aligned grid in RAS space.")
     grid = (aligned.shape, aligned.affine)
-    brain = largest_component(resample_from_to(brain_source, grid, order=0).get_fdata() > 0.5)
-    finding = resample_from_to(finding_source, grid, order=0).get_fdata() > 0.5
+    # On a cropped SEG, the last label voxel extends half a voxel past its center.
+    boundary = "grid-constant" if args.registered_labels else "constant"
+    brain_on_grid = np.asanyarray(resample_from_to(brain_source, grid, order=0, mode=boundary).dataobj) > 0.5
+    finding = np.asanyarray(resample_from_to(finding_source, grid, order=0, mode=boundary).dataobj) > 0.5
+    if not brain_on_grid.any() or not finding.any():
+        raise ValueError("Both supplied masks must overlap the MRI display grid.")
+    brain = brain_on_grid if args.registered_labels else largest_component(brain_on_grid)
     signal = np.asarray(aligned.dataobj, dtype=np.float32)
 
-    extent = np.where(brain | finding)
-    lo = np.maximum([points.min() - 7 for points in extent], 0)
-    hi = np.minimum([points.max() + 8 for points in extent], aligned.shape)
-    crop = tuple(slice(int(start), int(end)) for start, end in zip(lo, hi))
-    brain, finding, signal = brain[crop], finding[crop], signal[crop]
+    lo = np.zeros(3, dtype=int)
+    if not args.preserve_scan:
+        extent = np.where(brain | finding)
+        lo = np.maximum([points.min() - 7 for points in extent], 0)
+        hi = np.minimum([points.max() + 8 for points in extent], aligned.shape)
+        crop = tuple(slice(int(start), int(end)) for start, end in zip(lo, hi))
+        brain, finding, signal = brain[crop], finding[crop], signal[crop]
+    if any(not 2 <= size <= 512 for size in signal.shape):
+        raise ValueError("This viewer supports MRI grids between 2 and 512 voxels per axis.")
     source_volume = np.count_nonzero(np.asanyarray(finding_source.dataobj)) * abs(
         np.linalg.det(finding_source.affine[:3, :3])
     )
@@ -115,11 +131,14 @@ def main():
         raise ValueError("Resampling changed the finding volume by more than 5%.")
     origin = nib.affines.apply_affine(aligned.affine, lo)
 
-    # Zero all voxels outside the extracted brain and the published lesion.
     region = brain | finding
     window_top = np.percentile(signal[region], 99.7)
-    signal = (np.clip(signal / window_top, 0, 1) * 255).astype(np.uint8)
-    signal[~region] = 0
+    window_bottom = min(float(np.min(signal)), 0) if args.preserve_scan else 0
+    if not np.isfinite(window_top) or window_top <= window_bottom:
+        raise ValueError("The MRI has no usable intensity range within the supplied masks.")
+    signal = (np.clip((signal - window_bottom) / (window_top - window_bottom), 0, 1) * 255).astype(np.uint8)
+    if not args.preserve_scan:
+        signal[~region] = 0
 
     args.output.mkdir(parents=True, exist_ok=True)
     write_gzip(args.output / "volume.gz", b"".join(
@@ -187,4 +206,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
