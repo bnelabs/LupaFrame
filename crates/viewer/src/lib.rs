@@ -15,8 +15,8 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::*};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
     Document, Event, HtmlAnchorElement, HtmlButtonElement, HtmlCanvasElement, HtmlDialogElement,
-    HtmlInputElement, HtmlSelectElement, KeyboardEvent, PointerEvent, ResizeObserver, Response,
-    WebGl2RenderingContext, WheelEvent,
+    HtmlElement, HtmlInputElement, HtmlSelectElement, KeyboardEvent, PointerEvent, ResizeObserver,
+    Response, WebGl2RenderingContext, WheelEvent,
 };
 
 const STEPS: [(&str, &str); 3] = [
@@ -310,7 +310,7 @@ impl Workspace {
     }
 
     fn show_scan(&self) {
-        if !get::<HtmlDialogElement>(&self.document, "clinician-dialog").open() {
+        if get::<HtmlElement>(&self.document, "workspace").hidden() {
             return;
         }
         let grid = self.demo.metadata.grid;
@@ -333,6 +333,9 @@ impl Workspace {
     }
 
     fn update_live(&mut self) {
+        if !get::<HtmlElement>(&self.document, "section-tools").has_attribute("open") {
+            return;
+        }
         let index = self.point[self.plane.normal()];
         let key = (self.plane, index, self.checked("show-finding"));
         if self.live_key == Some(key) {
@@ -345,7 +348,7 @@ impl Workspace {
             text(
                 &self.document,
                 "live-section-message",
-                "The color section needs WebGL 2. The scan is available under Clinician details.",
+                "The color section needs WebGL 2. Source MRI is available in the workbench.",
             );
             return;
         };
@@ -382,17 +385,15 @@ impl Workspace {
         let axis = self.plane.normal();
         let index = self.point[axis];
         let count = grid.dimensions[axis];
-        for id in ["slice", "clinical-slice"] {
-            let input = get::<HtmlInputElement>(&self.document, id);
-            input.set_max(&count.to_string());
-            input.set_value(&(index + 1).to_string());
-            input
-                .set_attribute(
-                    "aria-valuetext",
-                    &format!("{} slice {} of {count}", self.plane.name(), index + 1),
-                )
-                .ok();
-        }
+        let input = get::<HtmlInputElement>(&self.document, "clinical-slice");
+        input.set_max(&count.to_string());
+        input.set_value(&(index + 1).to_string());
+        input
+            .set_attribute(
+                "aria-valuetext",
+                &format!("{} slice {} of {count}", self.plane.name(), index + 1),
+            )
+            .ok();
         text(
             &self.document,
             "slice-position",
@@ -487,6 +488,25 @@ impl Workspace {
     fn set_clinician_details(&self) {
         let meta = &self.demo.metadata;
         let source = &meta.provenance;
+        let date = if source.mri_date.is_empty() {
+            "MRI date unavailable"
+        } else {
+            &source.mri_date
+        };
+        text(
+            &self.document,
+            "source-identity",
+            &format!("{} · {date} · {}", source.case_label, source.sequence),
+        );
+        text(
+            &self.document,
+            "contour-status",
+            if self.case.id == "local" {
+                "Prepared contour · Review unavailable"
+            } else {
+                "Practice case · Published contour"
+            },
+        );
         let link = get::<HtmlAnchorElement>(&self.document, "data-source");
         if web_sys::Url::new(&source.url)
             .ok()
@@ -525,19 +545,45 @@ impl Workspace {
         text(&self.document, "data-preparation", &source.preparation);
     }
 
+    fn set_model_controls(&self) {
+        let available = self.renderer.is_some();
+        hidden(&self.document, "no-webgl", available);
+        for id in [
+            "model",
+            "model-orientation",
+            "model-hint",
+            "model-layers",
+            "reset-view",
+        ] {
+            hidden(&self.document, id, !available);
+        }
+    }
+
+    fn set_case_loading(&mut self, loading: bool) {
+        if loading {
+            self.set_playing(false);
+        }
+        get::<HtmlSelectElement>(&self.document, "case-list").set_disabled(loading);
+        enabled(&self.document, "open-print", !loading);
+        enabled(&self.document, "open-clinician", !loading);
+        hidden(&self.document, "case-summary", loading);
+        hidden(&self.document, "workspace", loading);
+        hidden(&self.document, "case-status", !loading);
+    }
+
     fn open_case(&mut self, demo: Demo, entry: CaseEntry) {
         if let Some(renderer) = self.renderer.as_mut() {
             if renderer.upload_anatomy(&demo.brain, &demo.finding).is_err() {
                 self.renderer = None;
-                hidden(&self.document, "no-webgl", false);
             }
         }
         self.demo = demo;
         self.case = entry;
         self.live_key = None;
+        self.set_model_controls();
         self.set_clinician_details();
         text(&self.document, "case-title", &self.case.title);
-        hidden(&self.document, "case-status", true);
+        self.set_case_loading(false);
         self.set_step(0);
     }
 
@@ -749,6 +795,9 @@ fn listen(app: &Shared) {
     let selector = get::<HtmlSelectElement>(&app.borrow().document, "case-list");
     let select_app = app.clone();
     on(&selector.clone(), "change", move |_: Event| {
+        if selector.disabled() {
+            return;
+        }
         let selected = selector.value();
         let previous = select_app.borrow().case.id.clone();
         let Some(entry) = select_app
@@ -763,13 +812,9 @@ fn listen(app: &Shared) {
         if previous == selected {
             return;
         }
-        selector.set_disabled(true);
         {
             let mut app = select_app.borrow_mut();
-            app.set_playing(false);
-            enabled(&app.document, "open-print", false);
-            enabled(&app.document, "open-clinician", false);
-            hidden(&app.document, "case-status", false);
+            app.set_case_loading(true);
             text(&app.document, "case-status", "Loading the case…");
         }
         let select_app = select_app.clone();
@@ -777,9 +822,6 @@ fn listen(app: &Shared) {
         spawn_local(async move {
             let result = load(&entry).await;
             let mut app = select_app.borrow_mut();
-            selector.set_disabled(false);
-            enabled(&app.document, "open-print", true);
-            enabled(&app.document, "open-clinician", true);
             match result {
                 Ok(demo) => {
                     if let Some(local) = app.document.get_element_by_id("local-option") {
@@ -789,6 +831,9 @@ fn listen(app: &Shared) {
                 }
                 Err(_) => {
                     selector.set_value(&previous);
+                    app.set_case_loading(false);
+                    app.sync_position();
+                    hidden(&app.document, "case-status", false);
                     text(
                         &app.document,
                         "case-status",
@@ -801,6 +846,11 @@ fn listen(app: &Shared) {
     let input = get::<HtmlInputElement>(&app.borrow().document, "import-case");
     let local_app = app.clone();
     on(&input.clone(), "change", move |_: Event| {
+        if input.disabled()
+            || get::<HtmlSelectElement>(&local_app.borrow().document, "case-list").disabled()
+        {
+            return;
+        }
         let Some(files) = input.files() else {
             return;
         };
@@ -811,11 +861,13 @@ fn listen(app: &Shared) {
             return;
         }
         input.set_disabled(true);
-        text(
-            &local_app.borrow().document,
-            "import-status",
-            "Reading the case from this computer…",
-        );
+        {
+            let mut app = local_app.borrow_mut();
+            app.set_case_loading(true);
+            for id in ["case-status", "import-status"] {
+                text(&app.document, id, "Reading the case from this computer…");
+            }
+        }
         let input = input.clone();
         let local_app = local_app.clone();
         spawn_local(async move {
@@ -851,7 +903,13 @@ fn listen(app: &Shared) {
                     );
                     text(&app.document, "import-status", "Local case loaded.");
                 }
-                Err(message) => text(&app.document, "import-status", &message),
+                Err(message) => {
+                    app.set_case_loading(false);
+                    app.sync_position();
+                    text(&app.document, "import-status", &message);
+                    text(&app.document, "case-status", &message);
+                    hidden(&app.document, "case-status", false);
+                }
             }
         });
     });
@@ -871,14 +929,25 @@ fn listen(app: &Shared) {
     for id in ["show-brain", "show-finding", "show-plane", "cutaway"] {
         app_event(app, id, "change", |app, _: Event| app.sync_position());
     }
-    for id in ["slice", "clinical-slice"] {
-        app_event(app, id, "input", move |app, _: Event| {
-            app.set_playing(false);
-            let index = get::<HtmlInputElement>(&app.document, id).value_as_number() as usize;
-            app.point[app.plane.normal()] = index.saturating_sub(1);
-            app.sync_position();
-        });
-    }
+    app_event(app, "clinical-slice", "input", |app, _: Event| {
+        app.set_playing(false);
+        let index =
+            get::<HtmlInputElement>(&app.document, "clinical-slice").value_as_number() as usize;
+        app.point[app.plane.normal()] = index.saturating_sub(1);
+        app.sync_position();
+    });
+    app_event(app, "section-tools", "toggle", |app, _: Event| {
+        app.update_live()
+    });
+    button(app, "finding-to-scan", |app| {
+        app.set_playing(false);
+        app.point = app.demo.metadata.finding;
+        app.mark_point = true;
+        app.sync_position();
+        get::<HtmlElement>(&app.document, "scan-heading")
+            .focus()
+            .ok();
+    });
     button(app, "play-sections", |app| app.set_playing(!app.playing));
     let playing_app = app.clone();
     let advance = Closure::<dyn FnMut()>::new(move || {
@@ -913,7 +982,6 @@ fn listen(app: &Shared) {
         get::<HtmlDialogElement>(&app.document, "clinician-dialog")
             .show_modal()
             .ok();
-        app.show_scan();
     });
     button(app, "open-print", Workspace::prepare_section);
     button(app, "download-stl", |app| app.download_section());
@@ -1104,19 +1172,11 @@ pub fn start() {
             option.set_text_content(Some(&item.name));
             select.append_child(&option).ok();
         }
-        select.set_disabled(false);
         text(&document, "case-title", &entry.title);
         let mut workspace = Workspace::new(document.clone(), demo, catalog);
-        hidden(&document, "case-status", true);
-        hidden(&document, "workspace", false);
-        hidden(&document, "no-webgl", workspace.renderer.is_some());
-        if workspace.renderer.is_none() {
-            hidden(&document, "model-orientation", true);
-            enabled(&document, "reset-view", false);
-        }
-        enabled(&document, "open-clinician", true);
-        enabled(&document, "open-print", true);
+        workspace.set_model_controls();
         workspace.set_clinician_details();
+        workspace.set_case_loading(false);
         workspace.set_step(0);
         listen(&Rc::new(RefCell::new(workspace)));
         printing::listen(document.clone());
