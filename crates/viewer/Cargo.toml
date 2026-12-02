@@ -2,6 +2,7 @@
 name = "lupa-viewer"
 edition.workspace = true
 version.workspace = true
+license-file.workspace = true
 
 [lib]
 crate-type = ["cdylib"]

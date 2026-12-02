@@ -4,7 +4,7 @@ LupaFrame is a work in progress. Use the bundled public practice cases to try th
 
 ## Install
 
-Download files for the same version from [GitHub Releases](https://github.com/bnelabs/LupaFrame/releases). Repository access is required. On Linux, `amd64` and `x86_64` mean the same architecture, as do `arm64` and `aarch64`.
+Download files for the same version from [GitHub Releases](https://github.com/bnelabs/LupaFrame/releases). On Linux, `amd64` and `x86_64` mean the same architecture, as do `arm64` and `aarch64`.
 
 | System | Asset | Start |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Windows and Linux packages include the browser viewer and both practice cases. T
 
 ### Arch recipe
 
-The `*-aur-recipe.tar.gz` asset contains a `PKGBUILD` and `.SRCINFO` for both architectures. Extract it and put the matching `*-linux-*.tar.gz` asset beside `PKGBUILD`. Run `makepkg -si` as your normal user. `makepkg` checks the archive hash from the recipe. The recipe is distributed in the private release for repository collaborators. A public AUR package would need a distribution source available to its users. [Arch package guidelines](https://wiki.archlinux.org/title/AUR_submission_guidelines)
+The `*-aur-recipe.tar.gz` asset contains a `PKGBUILD` and `.SRCINFO` for both architectures. Extract it and put the matching `*-linux-*.tar.gz` asset beside `PKGBUILD`. Run `makepkg -si` as your normal user. `makepkg` checks the archive hash from the recipe. Download both files from the same release. Use the matching packages above for direct installation. [Arch package guidelines](https://wiki.archlinux.org/title/AUR_submission_guidelines)
 
 ### Verify a download
 
@@ -31,6 +31,6 @@ Compare each downloaded file with its corresponding entry in `SHA256SUMS.txt`. U
 
 ## Cut a prerelease
 
-1. Choose a fresh `0.Y.Z-alpha.N`, `0.Y.Z-beta.N`, or `0.Y.Z-rc.N` version. For another build of the same milestone, increment the prerelease number. Update the shared version in `Cargo.toml`, refresh `Cargo.lock`, and add a dated entry in `CHANGELOG.md`. [Semantic Versioning](https://semver.org/)
+1. Choose a fresh `0.Y.Z-alpha.N`, `0.Y.Z-beta.N`, or `0.Y.Z-rc.N` version. For another build of the same milestone, increment the prerelease number. Update the shared version in `Cargo.toml`, refresh `Cargo.lock`, and add a dated entry in `CHANGELOG.md`. Run `python3 tools/release.py downloads` for the README table. [Semantic Versioning](https://semver.org/)
 2. Merge the release changes. Run the **WIP prerelease** workflow on `main` with **Publish the prerelease** selected, or push a matching `v` tag. Running it with publication cleared builds the packages for inspection.
 3. The workflow checks package architectures and starts the packaged viewer on Windows and Linux. It checks the Ubuntu and Fedora installs, the Arch package contents, and the signed Apple silicon ZIP. GitHub publishes the version only after all package jobs pass. Check the release page for the files and checksums.

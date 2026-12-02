@@ -2,6 +2,7 @@
 name = "lupa-case"
 edition.workspace = true
 version.workspace = true
+license-file.workspace = true
 
 [dependencies]
 craft-mesh = { git = "https://github.com/storytold/craft-libs", rev = "58cc5b81edbfaaea017e72936f219cb3be603657", default-features = false, features = ["stl"] }

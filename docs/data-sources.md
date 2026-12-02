@@ -1,6 +1,8 @@
 # Anatomy data and licenses
 
-Use CC0, public-domain, or attribution-only sources for the built-in cases and reference models. Check the license of the actual scan, labels, mesh, texture, and model weights before reuse. Record the source version, credit, and changes so the assets can be distributed with a paid app and used for mesh export and printing. Patient scans loaded by a clinic remain private cases.
+Use CC0, public-domain, or attribution-only sources for the built-in cases and reference models. Check the license of the actual scan, labels, mesh, texture, and model weights before reuse. Record the source version, credit, and changes so the assets can be distributed with a paid app and used for mesh export and printing. Patient scans loaded by a clinic remain private cases. The project’s software license does not change the terms in this document.
+
+These reference assets use fixed, processed releases of NLM data. See the links below for the source collections.
 
 ## Cranial exposure reference CT
 
