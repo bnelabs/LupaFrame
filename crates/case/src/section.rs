@@ -1,3 +1,5 @@
+use craft_mesh::{Corner, Error, Limits, Mesh, Part, Scene, stl};
+
 use crate::Slice;
 
 pub const BASE_MM: f32 = 3.0;
@@ -113,31 +115,42 @@ impl Section {
         }
     }
 
-    pub fn stl(&self) -> Vec<u8> {
+    pub fn stl(&self) -> craft_mesh::Result<Vec<u8>> {
+        const HEADER_BYTES: usize = 84;
+        const FACET_BYTES: usize = 50;
+        const BATCH_VERTICES: usize = 4096 * 3;
+
         let triangles = self.positions.len() / 3;
-        let mut output = vec![0; 80];
-        let header = b"LupaFrame cross-section (millimetres)";
-        output[..header.len()].copy_from_slice(header);
-        output.reserve(4 + triangles * 50);
-        output.extend_from_slice(&(triangles as u32).to_le_bytes());
-        for triangle in self.positions.chunks_exact(3) {
-            let [a, b, c] = [triangle[0], triangle[1], triangle[2]];
-            let u = std::array::from_fn::<_, 3, _>(|i| b[i] - a[i]);
-            let v = std::array::from_fn::<_, 3, _>(|i| c[i] - a[i]);
-            let n = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            let length = n.iter().map(|value| value * value).sum::<f32>().sqrt();
-            for value in n {
-                output.extend_from_slice(&(value / length).to_le_bytes());
-            }
-            for value in triangle.iter().flatten() {
-                output.extend_from_slice(&value.to_le_bytes());
-            }
-            output.extend_from_slice(&0u16.to_le_bytes());
+        let too_large = || Error::TooLarge("The STL section is too large to export.".into());
+        let count = u32::try_from(triangles).map_err(|_| too_large())?;
+        let size = triangles
+            .checked_mul(FACET_BYTES)
+            .and_then(|size| size.checked_add(HEADER_BYTES))
+            .ok_or_else(too_large)?;
+        let mut output = Vec::new();
+        output.try_reserve_exact(size).map_err(|_| too_large())?;
+        output.resize(80, 0);
+        let name = "LupaFrame cross-section (millimetres)";
+        output[..name.len()].copy_from_slice(name.as_bytes());
+        output.extend_from_slice(&count.to_le_bytes());
+
+        // STL is a fixed header followed by independent facets. Bound the temporary
+        // scene memory while encoding high-resolution slices in the browser.
+        let limits = Limits::default();
+        for vertices in self.positions[..triangles * 3].chunks(BATCH_VERTICES) {
+            let part = Part {
+                corners: (0..vertices.len() as u32).map(Corner::at).collect(),
+                ..Part::default()
+            };
+            let mesh = Mesh {
+                positions: vertices.iter().map(|vertex| vertex.map(f64::from)).collect(),
+                parts: vec![part],
+                ..Mesh::default()
+            };
+            let scene = Scene::from_meshes(vec![mesh], Vec::new());
+            let encoded = stl::write_binary(&scene, name, &limits)?;
+            output.extend_from_slice(&encoded[HEADER_BYTES..]);
         }
-        output
+        Ok(output)
     }
 }

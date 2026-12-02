@@ -153,6 +153,10 @@ bool CaseData::checkAlignment() const {
 
 void CaseData::saveSection(const std::filesystem::path& path, Plane plane, unsigned index) const {
     auto mesh = lf_case_stl(case_.get(), static_cast<uint32_t>(plane), index);
+    if (mesh.len == 0) {
+        lf_bytes_drop(mesh);
+        throw std::runtime_error("The STL could not be generated for this section.");
+    }
     if (!mesh.data || mesh.len <= 84) {
         lf_bytes_drop(mesh);
         throw std::runtime_error("The selected slice has no anatomy to export.");

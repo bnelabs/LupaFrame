@@ -15,6 +15,8 @@ Download files for the same version from [GitHub Releases](https://github.com/bn
 | Arch and Arch Linux ARM | `*.pkg.tar.zst` | Run `sudo pacman -U ./<file>.pkg.tar.zst`, then `lupaframe`. |
 | Other glibc Linux | `*-linux-*.tar.gz` | Extract the archive and run `./lupa-host --open` from the extracted directory. The binary needs glibc 2.39 or later. |
 
+If macOS cannot verify the preview, compare the download with its release checksum and follow the per-app steps in [Apple’s guide to opening previews](https://support.apple.com/en-us/102445).
+
 Keep the terminal open while using the browser viewer. If the browser does not open, use the local URL printed in the terminal. The default URL is `http://127.0.0.1:4380`. Use `Ctrl+C` to stop the viewer. For another port, append it to the command, for example `lupaframe 4381`.
 
 Windows and Linux packages include the browser viewer and both practice cases. The native consultation, case approval, PACS, and offline scan preparation workflows are in the macOS app. The separate ReMIND-017 and sub-olf01 packages are available for [source builds with those reference files](prototype-guide.md#procedure-library).

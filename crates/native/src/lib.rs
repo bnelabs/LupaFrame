@@ -521,7 +521,8 @@ pub extern "C" fn lf_case_stl(case: &NativeCase, plane: u32, index: u32) -> LfBy
     let Some(&plane) = Plane::ALL.get(plane as usize) else {
         return LfBytes::owned(Vec::new());
     };
-    LfBytes::owned(section::build(&case.active.slice(plane, index as usize)).stl())
+    let section = section::build(&case.active.slice(plane, index as usize));
+    LfBytes::owned(section.stl().unwrap_or_default())
 }
 
 #[unsafe(no_mangle)]

@@ -91,16 +91,20 @@ fn check_sections(demo: &Demo) {
                 .all(|&(count, winding)| count == 2 && winding == 0)
         );
 
-        let stl = mesh.stl();
+        let stl = mesh.stl().unwrap();
         let faces = u32::from_le_bytes(stl[80..84].try_into().unwrap()) as usize;
         assert_eq!(faces, mesh.positions.len() / 3);
         assert_eq!(stl.len(), 84 + 50 * faces);
-        for triangle in stl[84..].chunks_exact(50) {
-            let n = std::array::from_fn::<_, 3, _>(|i| {
-                f32::from_le_bytes(triangle[4 * i..4 * (i + 1)].try_into().unwrap())
+        for (facet, expected) in stl[84..].chunks_exact(50).zip(mesh.positions.chunks_exact(3)) {
+            let component = |i| f32::from_le_bytes(facet[4 * i..4 * (i + 1)].try_into().unwrap());
+            let normal = glam::Vec3::from_array(std::array::from_fn(component));
+            let vertices = std::array::from_fn::<_, 3, _>(|i| {
+                std::array::from_fn(|axis| component(3 + 3 * i + axis))
             });
-            let length = n.iter().map(|value| value * value).sum::<f32>();
-            assert!((length - 1.0).abs() < 1e-4);
+            assert_eq!(&vertices, expected);
+            assert!((normal.length_squared() - 1.0).abs() < 1e-4);
+            let [a, b, c] = vertices.map(glam::Vec3::from_array);
+            assert!(normal.dot((b - a).cross(c - a).normalize()) > 0.9999);
         }
     }
 }

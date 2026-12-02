@@ -657,7 +657,15 @@ impl Workspace {
         let Some(section) = &self.print_section else {
             return;
         };
-        let bytes: JsValue = js_sys::Uint8Array::from(&section.stl()[..]).into();
+        let Ok(stl) = section.stl() else {
+            text(
+                &self.document,
+                "section-message",
+                "The STL could not be generated for this section.",
+            );
+            return;
+        };
+        let bytes: JsValue = js_sys::Uint8Array::from(stl.as_slice()).into();
         let parts = js_sys::Array::of1(&bytes);
         let properties = web_sys::BlobPropertyBag::new();
         properties.set_type("model/stl");
