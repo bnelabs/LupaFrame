@@ -2,9 +2,9 @@
 
 LupaFrame is a work in progress. Use the bundled public practice cases to try the builds. Independent clinician review and the clinic pilot are pending.
 
-## Install the published alpha.2
+## Install
 
-Download files for the same version from [GitHub Releases](https://github.com/bnelabs/LupaFrame/releases). On Linux, `amd64` and `x86_64` mean the same architecture, as do `arm64` and `aarch64`.
+The table lists the published alpha.2 packages. Download files for the same version from [GitHub Releases](https://github.com/bnelabs/LupaFrame/releases). On Linux, `amd64` and `x86_64` mean the same architecture, as do `arm64` and `aarch64`.
 
 | System | Asset | Start |
 | --- | --- | --- |

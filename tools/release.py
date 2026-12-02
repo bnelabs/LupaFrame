@@ -212,11 +212,20 @@ def smoke_desktop(binary, system, arch, launcher=None):
         address = re.fullmatch(r"http://127\.0\.0\.1:(\d+)", evidence["url"])
         if not address:
             raise ValueError("The desktop viewer did not use a loopback listener.")
-        try:
-            with socket.create_connection(("127.0.0.1", int(address[1])), timeout=2):
-                raise ValueError("The local viewer still accepts connections after the app closed.")
-        except ConnectionRefusedError:
-            pass
+        port = int(address[1])
+        if system == "windows":
+            # Windows may silently drop a probe to the closed ephemeral port.
+            table = run("netstat", "-an", "-p", "tcp", capture_output=True, text=True).stdout
+            endpoints = {"TCP 127.0.0.1:" + str(port) + " 0.0.0.0:0",
+                         "TCP 0.0.0.0:" + str(port) + " 0.0.0.0:0"}
+            if any(" ".join(line.split()[:3]) in endpoints for line in table.splitlines()):
+                raise ValueError(f"The local viewer still has a listener after the app closed. {evidence}")
+        else:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=2):
+                    raise ValueError(f"The local viewer still accepts connections after the app closed. {evidence}")
+            except ConnectionRefusedError:
+                pass
         print(f"Verified {system} {arch} desktop window and listener shutdown. "
               f"{json.dumps(evidence, ensure_ascii=True)}")
 
