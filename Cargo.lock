@@ -931,6 +931,7 @@ dependencies = [
  "glam 0.30.10",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

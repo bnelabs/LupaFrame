@@ -24,6 +24,21 @@ CaseData::CaseData(const std::filesystem::path& path) {
         lf_bytes_drop(failure);
         throw std::runtime_error(message);
     }
+    prepareVolume();
+}
+
+bool CaseData::selectTarget(unsigned index) {
+    if (index >= targetCount()) return false;
+    if (index == target_) return true;
+    // VTK borrows the selected target's voxel storage from Rust.
+    images_.reset();
+    const bool selected = lf_case_select_target(case_.get(), index);
+    if (selected) target_ = index;
+    prepareVolume();
+    return selected;
+}
+
+void CaseData::prepareVolume() {
     volume_ = lf_case_volume(case_.get());
     images_ = std::make_unique<Images>();
     const auto& d = volume_.dimensions;
@@ -64,6 +79,11 @@ float CaseData::slicePosition(Plane plane, float index) const {
     const int axis = normal(plane);
     const float last = volume_.dimensions[axis] - 1;
     return (std::clamp(index, 0.0f, last) - last * 0.5f) * volume_.spacing_mm[axis];
+}
+
+float CaseData::rasPosition(Plane plane, unsigned index) const {
+    const int axis = normal(plane);
+    return volume_.ras_origin_mm[axis] + index * volume_.spacing_mm[axis];
 }
 
 std::array<float, 3> CaseData::findingPosition() const {

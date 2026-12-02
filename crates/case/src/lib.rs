@@ -4,10 +4,13 @@ use flate2::read::GzDecoder;
 use serde::Deserialize;
 
 pub mod catalog;
+pub mod lumbar;
 pub mod mechanics;
+pub mod mri;
 pub mod procedure;
 pub mod resection;
 pub mod section;
+pub mod targets;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plane {
@@ -52,7 +55,7 @@ impl Plane {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 pub struct Grid {
     pub dimensions: [usize; 3],
     pub spacing_mm: [f32; 3],
@@ -125,6 +128,22 @@ pub struct Provenance {
     pub segmentation: String,
     pub preparation: String,
     pub space: String,
+    #[serde(default)]
+    pub clinic_case_id: String,
+    #[serde(default)]
+    pub mri_date: String,
+    #[serde(default)]
+    pub series_uid: String,
+    #[serde(default)]
+    pub finding_label: String,
+    #[serde(default)]
+    pub source_mri_sha256: String,
+    #[serde(default)]
+    pub source_contour_sha256: String,
+    #[serde(default)]
+    pub requires_lumbar_numbering: bool,
+    #[serde(default)]
+    pub source_id_issuer: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -176,13 +195,7 @@ impl Demo {
             .ok_or("This file is not a LupaFrame case.")?;
         let mut blocks = [&[][..]; 4];
         for block in &mut blocks {
-            let (length, rest) = bytes
-                .split_at_checked(4)
-                .ok_or("The case file is incomplete.")?;
-            let length = u32::from_le_bytes(length.try_into().unwrap()) as usize;
-            (*block, bytes) = rest
-                .split_at_checked(length)
-                .ok_or("The case file is incomplete.")?;
+            *block = take_case_block(&mut bytes).ok_or("The case file is incomplete.")?;
         }
         if !bytes.is_empty() {
             return Err("Unexpected extra data in the case file.".into());
@@ -248,6 +261,21 @@ impl Demo {
         }
         output
     }
+}
+
+fn take_case_block<'a>(remaining: &mut &'a [u8]) -> Option<&'a [u8]> {
+    let (length, rest) = remaining.split_first_chunk::<4>()?;
+    let (block, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+    *remaining = rest;
+    Some(block)
+}
+
+fn append_case_block(bytes: &mut Vec<u8>, block: &[u8]) -> Result<(), String> {
+    let length = u32::try_from(block.len())
+        .map_err(|_| "A case component exceeds the format size limit.")?;
+    bytes.extend(length.to_le_bytes());
+    bytes.extend(block);
+    Ok(())
 }
 
 fn inflate(bytes: &[u8], limit: usize) -> Result<Vec<u8>, String> {

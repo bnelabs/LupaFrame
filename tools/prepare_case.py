@@ -2,6 +2,7 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import struct
 from pathlib import Path
@@ -11,6 +12,14 @@ import numpy as np
 from nibabel.processing import resample_from_to, resample_to_output
 from scipy import ndimage
 from skimage.measure import marching_cubes
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def write_gzip(path, content):
@@ -69,11 +78,16 @@ def main():
     parser.add_argument("--label", type=int, default=1)
     parser.add_argument("--bundle", type=Path, help="Also write a single .lfcase for local import")
     args = parser.parse_args()
+    supplied = json.loads(args.metadata.read_text()) if args.metadata else None
+    lumbar = supplied is not None and supplied["provenance"].get("requires_lumbar_numbering") is True
+    if lumbar and not args.brain_mask:
+        raise ValueError("Provide the registered lumbar context mask for this case.")
+    preserve_scan = args.preserve_scan or lumbar
     source, finding_source = map(nib.load, (args.t1ce, args.finding))
     if not args.registered_labels and (source.shape != finding_source.shape or not np.allclose(
         source.affine, finding_source.affine, atol=1e-4
     )):
-        raise ValueError("The source mask must align with the T1CE affine.")
+        raise ValueError("The source mask must align with the MRI affine.")
     source_labels = np.asanyarray(finding_source.dataobj)
     original_finding = source_labels == args.label
     if args.label == 0 or not original_finding.any():
@@ -87,9 +101,9 @@ def main():
         brain_source = nib.load(args.brain_mask)
         if not args.registered_labels and (source.shape != brain_source.shape
                 or not np.allclose(source.affine, brain_source.affine, atol=1e-4)):
-            raise ValueError("The brain mask must match the image grid.")
+            raise ValueError("The context mask must match the image grid.")
         if not np.any(np.asanyarray(brain_source.dataobj) > 0.5):
-            raise ValueError("The brain mask is empty.")
+            raise ValueError("The context mask is empty.")
     else:
         original_signal = np.asanyarray(source.dataobj)
         native_support = ndimage.binary_fill_holes(largest_component(original_signal > 0))
@@ -111,11 +125,11 @@ def main():
     finding = np.asanyarray(resample_from_to(finding_source, grid, order=0, mode=boundary).dataobj) > 0.5
     if not brain_on_grid.any() or not finding.any():
         raise ValueError("Both supplied masks must overlap the MRI display grid.")
-    brain = brain_on_grid if args.registered_labels else largest_component(brain_on_grid)
+    brain = brain_on_grid if args.registered_labels or lumbar else largest_component(brain_on_grid)
     signal = np.asarray(aligned.dataobj, dtype=np.float32)
 
     lo = np.zeros(3, dtype=int)
-    if not args.preserve_scan:
+    if not preserve_scan:
         extent = np.where(brain | finding)
         lo = np.maximum([points.min() - 7 for points in extent], 0)
         hi = np.minimum([points.max() + 8 for points in extent], aligned.shape)
@@ -133,18 +147,19 @@ def main():
 
     region = brain | finding
     window_top = np.percentile(signal[region], 99.7)
-    window_bottom = min(float(np.min(signal)), 0) if args.preserve_scan else 0
+    window_bottom = min(float(np.min(signal)), 0) if preserve_scan else 0
     if not np.isfinite(window_top) or window_top <= window_bottom:
         raise ValueError("The MRI has no usable intensity range within the supplied masks.")
     signal = (np.clip((signal - window_bottom) / (window_top - window_bottom), 0, 1) * 255).astype(np.uint8)
-    if not args.preserve_scan:
+    if not preserve_scan:
         signal[~region] = 0
 
     args.output.mkdir(parents=True, exist_ok=True)
     write_gzip(args.output / "volume.gz", b"".join(
         array.astype(np.uint8).tobytes(order="F") for array in (signal, brain, finding)
     ))
-    brain_mesh = surface(args.output / "brain.gz", display_brain(brain, signal, finding, spacing), spacing, 0.59 / spacing)
+    context = brain if lumbar else display_brain(brain, signal, finding, spacing)
+    brain_mesh = surface(args.output / "brain.gz", context, spacing, 0 if lumbar else 0.59 / spacing)
     finding_mesh = surface(args.output / "finding.gz", finding, spacing, 0.50)
 
     coords = np.argwhere(brain | finding)
@@ -186,10 +201,15 @@ def main():
             "space": "Source RAS coordinates after reformatting",
         },
     }
-    if args.metadata:
-        supplied = json.loads(args.metadata.read_text())
+    if supplied:
         metadata["overview"] = supplied["overview"]
         metadata["provenance"] = supplied["provenance"]
+    if args.bundle:
+        provenance = metadata["provenance"]
+        provenance["source_mri_sha256"] = file_sha256(args.t1ce)
+        provenance["source_contour_sha256"] = file_sha256(args.finding)
+        if not provenance.get("finding_label"):
+            provenance["finding_label"] = f"Label {args.label}"
     (args.output / "demo.json").write_text(
         json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     )
@@ -201,7 +221,8 @@ def main():
                 output.write(struct.pack("<I", len(blob)))
                 output.write(blob)
     print(f"Grid {brain.shape}, finding {source_volume / 1000:.3f} → {displayed_volume / 1000:.3f} mL.")
-    print(f"Brain surface {brain_mesh[0]:,} vertices and {brain_mesh[1]:,} faces.")
+    context_name = "Lumbar context" if lumbar else "Brain"
+    print(f"{context_name} surface {brain_mesh[0]:,} vertices and {brain_mesh[1]:,} faces.")
     print(f"Finding surface {finding_mesh[0]:,} vertices and {finding_mesh[1]:,} faces.")
 
 

@@ -1,7 +1,9 @@
 use std::{ffi::CStr, fs, io::Read, os::raw::c_char, path::Path, ptr};
 
 use flate2::read::GzDecoder;
-use lupa_case::{Demo, Grid, Mesh, Plane, Slice, decode_mesh, section};
+use lupa_case::lumbar::{self, NumberingReference};
+use lupa_case::mri::Preview as MriPreview;
+use lupa_case::{Demo, Mesh, Plane, Slice, decode_mesh, section};
 
 #[repr(C)]
 pub struct LfBytes {
@@ -61,6 +63,13 @@ pub struct LfCaseNotes {
     sequence: LfText,
     segmentation: LfText,
     preparation: LfText,
+    case_label: LfText,
+    clinic_case_id: LfText,
+    mri_date: LfText,
+    series_uid: LfText,
+    finding_label: LfText,
+    source_mri_hash: LfText,
+    source_contour_hash: LfText,
 }
 
 #[repr(C)]
@@ -76,6 +85,15 @@ pub struct LfMriGeometry {
     dimensions: [u32; 3],
     spacing_mm: [f32; 3],
     ras_origin_mm: [f32; 3],
+}
+
+#[repr(C)]
+pub struct LfNumberingSource {
+    fingerprint: LfText,
+    study_uid: LfText,
+    series_uid: LfText,
+    sequence: LfText,
+    mri_date: LfText,
 }
 
 #[repr(C)]
@@ -97,18 +115,82 @@ impl From<&Mesh> for LfMeshView {
     }
 }
 
-fn read_case(path: &Path) -> Result<Demo, String> {
+pub struct NativeCase {
+    active: Demo,
+    targets: Option<lupa_case::targets::TargetCases>,
+    numbering: Option<NumberingReference>,
+}
+
+fn read_case(path: &Path) -> Result<NativeCase, String> {
     let read = |path| fs::read(path).map_err(|error| error.to_string());
-    if path.is_dir() {
+    let active = if path.is_dir() {
         Demo::decode(
             &read(path.join("demo.json"))?,
             &read(path.join("volume.gz"))?,
             &read(path.join("brain.gz"))?,
             &read(path.join("finding.gz"))?,
-        )
+        )?
     } else {
-        Demo::decode_bundle(&read(path.into())?)
+        let bytes = read(path.into())?;
+        if bytes.starts_with(lupa_case::targets::MAGIC) {
+            let (targets, active) = lupa_case::targets::TargetCases::decode(bytes)?;
+            return Ok(NativeCase {
+                active,
+                targets: Some(targets),
+                numbering: None,
+            });
+        }
+        if bytes.starts_with(lumbar::MAGIC) {
+            let (active, numbering) = lumbar::decode(&bytes)?;
+            return Ok(NativeCase {
+                active,
+                targets: None,
+                numbering,
+            });
+        }
+        Demo::decode_bundle(&bytes)?
+    };
+    Ok(NativeCase {
+        active,
+        targets: None,
+        numbering: None,
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_case_requires_lumbar_numbering(case: &NativeCase) -> bool {
+    case.active.metadata.provenance.requires_lumbar_numbering
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_case_numbering_source(case: &NativeCase) -> LfNumberingSource {
+    let Some(reference) = &case.numbering else {
+        return LfNumberingSource {
+            fingerprint: "".into(),
+            study_uid: "".into(),
+            series_uid: "".into(),
+            sequence: "".into(),
+            mri_date: "".into(),
+        };
+    };
+    let source = &reference.source;
+    LfNumberingSource {
+        fingerprint: reference.fingerprint.as_str().into(),
+        study_uid: source.study_uid.as_str().into(),
+        series_uid: source.series_uid.as_str().into(),
+        sequence: source.sequence.as_str().into(),
+        mri_date: source.mri_date.as_str().into(),
     }
+}
+
+/// The caller owns the returned handle. Pixel storage is shared with the case.
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_case_clone_numbering_image(case: &NativeCase) -> *mut MriPreview {
+    case.numbering
+        .as_ref()
+        .map_or(ptr::null_mut(), |reference| {
+            Box::into_raw(Box::new(reference.image.clone()))
+        })
 }
 
 /// Embedded catalog. The returned UTF-8 bytes are valid for the process lifetime.
@@ -119,7 +201,7 @@ pub extern "C" fn lf_procedure_catalog() -> LfText {
 
 /// The caller passes a NUL-terminated UTF-8 path and, optionally, writable error storage.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lf_case_open(path: *const c_char, error: *mut LfBytes) -> *mut Demo {
+pub unsafe extern "C" fn lf_case_open(path: *const c_char, error: *mut LfBytes) -> *mut NativeCase {
     let result = unsafe { CStr::from_ptr(path) }
         .to_str()
         .map_err(|_| "The case path must be UTF-8.".to_owned())
@@ -136,14 +218,52 @@ pub unsafe extern "C" fn lf_case_open(path: *const c_char, error: *mut LfBytes) 
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lf_case_drop(case: *mut Demo) {
+pub unsafe extern "C" fn lf_case_drop(case: *mut NativeCase) {
     if !case.is_null() {
         drop(unsafe { Box::from_raw(case) });
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn lf_case_volume(case: &Demo) -> LfVolume {
+pub extern "C" fn lf_case_target_count(case: &NativeCase) -> u32 {
+    case.targets
+        .as_ref()
+        .map_or(1, |targets| targets.target_count() as u32)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_case_target_id(case: &NativeCase, index: u32) -> LfText {
+    case.targets
+        .as_ref()
+        .and_then(|targets| targets.id(index as usize))
+        .unwrap_or("")
+        .into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_case_target_roster(case: &NativeCase) -> LfText {
+    case.targets
+        .as_ref()
+        .map_or("", |targets| targets.roster_json())
+        .into()
+}
+
+/// Replaces the active target and invalidates views previously borrowed from it.
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_case_select_target(case: &mut NativeCase, index: u32) -> bool {
+    let Some(targets) = &case.targets else {
+        return index == 0;
+    };
+    let Ok(target) = targets.target(index as usize) else {
+        return false;
+    };
+    case.active = target;
+    true
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lf_case_volume(case: &NativeCase) -> LfVolume {
+    let case = &case.active;
     let grid = case.metadata.grid;
     let [signal, brain, finding] = case.volume_channels();
     LfVolume {
@@ -159,7 +279,8 @@ pub extern "C" fn lf_case_volume(case: &Demo) -> LfVolume {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn lf_case_notes(case: &Demo) -> LfCaseNotes {
+pub extern "C" fn lf_case_notes(case: &NativeCase) -> LfCaseNotes {
+    let case = &case.active;
     let source = &case.metadata.provenance;
     LfCaseNotes {
         overview: case.metadata.overview.as_str().into(),
@@ -169,6 +290,13 @@ pub extern "C" fn lf_case_notes(case: &Demo) -> LfCaseNotes {
         sequence: source.sequence.as_str().into(),
         segmentation: source.segmentation.as_str().into(),
         preparation: source.preparation.as_str().into(),
+        case_label: source.case_label.as_str().into(),
+        clinic_case_id: source.clinic_case_id.as_str().into(),
+        mri_date: source.mri_date.as_str().into(),
+        series_uid: source.series_uid.as_str().into(),
+        finding_label: source.finding_label.as_str().into(),
+        source_mri_hash: source.source_mri_sha256.as_str().into(),
+        source_contour_hash: source.source_contour_sha256.as_str().into(),
     }
 }
 
@@ -176,11 +304,12 @@ pub extern "C" fn lf_case_notes(case: &Demo) -> LfCaseNotes {
 /// The caller releases `rgba` with `lf_bytes_drop`.
 #[unsafe(no_mangle)]
 pub extern "C" fn lf_case_scan_image(
-    case: &Demo,
+    case: &NativeCase,
     plane: u32,
     index: u32,
     outline: bool,
 ) -> LfScanImage {
+    let case = &case.active;
     let Some(&plane) = Plane::ALL.get(plane as usize) else {
         return LfScanImage {
             dimensions: [0; 2],
@@ -238,54 +367,13 @@ pub struct Followup {
     days: u32,
 }
 
-pub struct MriPreview {
-    grid: Grid,
-    signal: Vec<u8>,
-}
-
-fn read_mri_preview(path: &Path) -> Option<MriPreview> {
-    let mut volume = GzDecoder::new(fs::File::open(path).ok()?);
-    let mut header = [0; 44];
-    volume.read_exact(&mut header).ok()?;
-    if &header[..8] != b"LFMRI\x01\0\0" {
-        return None;
-    }
-    let fields: [u32; 9] = std::array::from_fn(|index| {
-        let offset = 8 + index * 4;
-        u32::from_le_bytes(
-            header[offset..offset + 4]
-                .try_into()
-                .expect("four-byte MRI field"),
-        )
-    });
-    let [x, y, z, sx, sy, sz, rx, ry, rz] = fields;
-    let grid = Grid {
-        dimensions: [x as usize, y as usize, z as usize],
-        spacing_mm: [sx, sy, sz].map(f32::from_bits),
-        ras_origin_mm: [rx, ry, rz].map(f32::from_bits),
-    };
-    if !grid.dimensions.iter().all(|d| (2..=512).contains(d))
-        || !grid.spacing_mm.iter().all(|s| s.is_finite() && *s > 0.0)
-        || !grid.ras_origin_mm.iter().all(|r| r.is_finite())
-    {
-        return None;
-    }
-    let count = grid.voxel_count();
-    let mut signal = Vec::with_capacity(count);
-    volume
-        .take(count as u64 + 1)
-        .read_to_end(&mut signal)
-        .ok()?;
-    (signal.len() == count).then_some(MriPreview { grid, signal })
-}
-
 /// The path points to a temporary grayscale volume prepared from one DICOM series.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lf_mri_preview_open(path: *const c_char) -> *mut MriPreview {
     unsafe { CStr::from_ptr(path) }
         .to_str()
         .ok()
-        .and_then(|path| read_mri_preview(Path::new(path)))
+        .and_then(|path| MriPreview::read(fs::File::open(path).ok()?))
         .map_or(ptr::null_mut(), |scan| Box::into_raw(Box::new(scan)))
 }
 
@@ -366,11 +454,11 @@ fn read_followup(case: &Demo, path: &Path) -> Option<Followup> {
 
 /// The path points to the two acquired MRIs on the exact case display grid.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lf_followup_open(case: &Demo, path: *const c_char) -> *mut Followup {
+pub unsafe extern "C" fn lf_followup_open(case: &NativeCase, path: *const c_char) -> *mut Followup {
     unsafe { CStr::from_ptr(path) }
         .to_str()
         .ok()
-        .and_then(|path| read_followup(case, Path::new(path)))
+        .and_then(|path| read_followup(&case.active, Path::new(path)))
         .map_or(ptr::null_mut(), |followup| {
             Box::into_raw(Box::new(followup))
         })
@@ -391,13 +479,14 @@ pub extern "C" fn lf_followup_days(followup: &Followup) -> u32 {
 /// Uses the same plane orientation and focus point as the preoperative MRI.
 #[unsafe(no_mangle)]
 pub extern "C" fn lf_followup_scan_image(
-    case: &Demo,
+    case: &NativeCase,
     followup: &Followup,
     plane: u32,
     index: u32,
     preoperative: bool,
     outline: bool,
 ) -> LfScanImage {
+    let case = &case.active;
     let grid = case.metadata.grid;
     let length = grid.voxel_count();
     let Some(&plane) = Plane::ALL
@@ -422,16 +511,17 @@ pub extern "C" fn lf_followup_scan_image(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn lf_case_mesh(case: &Demo, finding: bool) -> LfMeshView {
+pub extern "C" fn lf_case_mesh(case: &NativeCase, finding: bool) -> LfMeshView {
+    let case = &case.active;
     if finding { &case.finding } else { &case.brain }.into()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn lf_case_stl(case: &Demo, plane: u32, index: u32) -> LfBytes {
+pub extern "C" fn lf_case_stl(case: &NativeCase, plane: u32, index: u32) -> LfBytes {
     let Some(&plane) = Plane::ALL.get(plane as usize) else {
         return LfBytes::owned(Vec::new());
     };
-    LfBytes::owned(section::build(&case.slice(plane, index as usize)).stl())
+    LfBytes::owned(section::build(&case.active.slice(plane, index as usize)).stl())
 }
 
 #[unsafe(no_mangle)]
@@ -673,7 +763,9 @@ pub extern "C" fn lf_procedure_slice(
 
 #[cfg(test)]
 mod tests {
-    use super::{Grid, MriPreview, lf_bytes_drop, lf_mri_preview_slice, scan_pixels};
+    use lupa_case::Grid;
+
+    use super::{MriPreview, lf_bytes_drop, lf_mri_preview_slice, scan_pixels};
 
     #[test]
     fn grayscale_preview_keeps_voxel_orientation_in_each_plane() {

@@ -156,6 +156,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 
 @interface LibraryScanView : NSView
 - (void)setScan:(LfScanImage)scan plane:(Plane)plane;
+- (void)clearScan;
 - (void)setFocused:(BOOL)focused animated:(BOOL)animated;
 @end
 
@@ -196,6 +197,12 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         _finding = NSMakePoint((scan.finding_pixel[0] + 0.5) / width, (scan.finding_pixel[1] + 0.5) / height);
     }
     self.needsDisplay = YES;
+}
+
+- (void)clearScan {
+    _image = nil;
+    [self setFocused:NO animated:NO];
+    self.accessibilityLabel = @"MRI held until the case is matched";
 }
 
 - (void)setFocused:(BOOL)focused animated:(BOOL)animated {
@@ -467,13 +474,16 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     NSButton* _outline;
     NSButton* _focusButton;
     NSButton* _showAnatomy;
-    NSButton* _approveContour;
-    NSButton* _rejectContour;
-    NSTextField* _contourReviewer;
+    NSButton* _reviewContour;
+    NSButton* _reviewNumbering;
+    NSButton* _matchCase;
+    NSButton* _reviewResection;
+    NSPopUpButton* _targetPicker;
+    NSTextField* _caseSummary;
     NSTextField* _contourReviewStatus;
-    NSString* _contourFingerprint;
-    NSDictionary* _contourReview;
-    NSMutableSet<NSString*>* _unsavedRejections;
+    LFContourReview* _caseReview;
+    LFContourReview* _filmReview;
+    NSTimer* _reviewPoll;
     NSButton* _compareFollowup;
     NSTextField* _preoperativeLabel;
     NSTextField* _followupLabel;
@@ -487,6 +497,9 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
     (void)notification;
+    _reviewPoll = [NSTimer timerWithTimeInterval:1.0 target:self selector:@selector(checkOpenReview:)
+                                      userInfo:nil repeats:YES];
+    [NSRunLoop.mainRunLoop addTimer:_reviewPoll forMode:NSRunLoopCommonModes];
     const LfText data = lf_procedure_catalog();
     _catalog = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:data.data length:data.len]
                                                 options:0 error:nullptr];
@@ -610,7 +623,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _thumbnail = [[LibraryScanView alloc] initWithFrame:NSZeroRect];
     [_thumbnail setAccessibilityElement:YES];
     [_thumbnail setAccessibilityRole:NSAccessibilityImageRole];
-    [_thumbnail setAccessibilityLabel:@"Axial MRI with the published tumor outline"];
+    [_thumbnail setAccessibilityLabel:@"Axial source MRI"];
     _inspect = [NSButton buttonWithTitle:@"Inspect MRI" target:self action:@selector(inspectMRI:)];
     _inspect.contentTintColor = accent();
     _playResection = [NSButton buttonWithTitle:@"Play 3D resection" target:self action:@selector(playResection:)];
@@ -831,7 +844,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     }
     try {
         _scan = std::make_unique<CaseData>(directory);
-        const auto preview = _scan->scanImage(Plane::Axial, _scan->findingSlice(Plane::Axial), true);
+        const auto preview = _scan->scanImage(Plane::Axial, _scan->findingSlice(Plane::Axial), false);
         [_thumbnail setScan:preview plane:Plane::Axial];
         lf_bytes_drop(preview.rgba);
         _loadedCase = caseID;
@@ -853,6 +866,8 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 
 - (void)reviewResectionFromMRI:(id)sender {
     (void)sender;
+    [self refreshCaseReview];
+    if (!_caseReview.canPresent) return;
     const NSInteger plane = _planes.selectedSegment;
     const NSInteger slice = _slider.integerValue;
     const BOOL outline = _outline.state == NSControlStateValueOn;
@@ -869,7 +884,13 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 }
 
 - (void)openResectionWithPlane:(NSInteger)plane slice:(NSInteger)slice outline:(BOOL)outline {
-    if (!_resectionURL || _resectionSheet || _sheet || _scanTask) return;
+    if (!_resectionURL || !_scan || _resectionSheet || _sheet || _scanTask) return;
+    auto* review = [[LFContourReview alloc] initWithScan:*_scan example:YES];
+    if (!review.canPresent) {
+        [self inspectMRI:nil];
+        return;
+    }
+    _filmReview = review;
     const NSSize available = _window.contentView.bounds.size;
     const CGFloat width = std::min({1024.0, available.width - 34.0, (available.height - 42.0) * 16.0 / 9.0});
     const CGFloat height = width * 9.0 / 16.0 + 48.0;
@@ -1058,6 +1079,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _reviewChapters = nil;
     _resectionPlayer = nil;
     _resectionSheet = nil;
+    _filmReview = nil;
 }
 
 - (void)showScanMessage:(NSString*)heading details:(NSString*)details {
@@ -1111,8 +1133,9 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         _scan = std::move(local);
         _localScanTitle = url.URLByDeletingPathExtension.lastPathComponent;
         [self inspectMRI:nil];
-    } catch (const std::exception&) {
-        [self showScanMessage:@"Case could not be opened" details:@"Check that the selected file is a complete LupaFrame case."];
+    } catch (const std::exception& error) {
+        [self showScanMessage:@"Case could not be opened"
+            details:[NSString stringWithUTF8String:error.what()] ?: @"Check that the selected file is a complete LupaFrame case."];
     }
 }
 
@@ -1769,11 +1792,15 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     background(content, 0x151c20);
 
     const BOOL preview = _mriPreview != nullptr;
+    const BOOL hasTargets = !preview && _scan->targetCount() > 1;
+    const BOOL lumbar = !preview && _scan->requiresLumbarNumbering();
+    if (!preview) _caseReview = [[LFContourReview alloc] initWithScan:*_scan example:_localScanTitle == nil];
     NSURL* followupURL = !preview && !_localScanTitle && _loadedCase ?
         referenceAsset(_loadedCase, @"followup", @"lfmri.gz") : nil;
     auto* title = label(caseTitle, 23, ink(), NSFontWeightSemibold);
-    title.frame = NSMakeRect(22, height - 48, width - (preview ? 44 : (followupURL ? 552 : 396)), 31);
+    title.frame = NSMakeRect(22, height - 48, width - (preview ? 44 : (hasTargets || lumbar) ? 675 : 513), 31);
     title.lineBreakMode = NSLineBreakByTruncatingTail;
+    title.toolTip = caseTitle;
     [self addScanControlsTo:content compact:NO];
     auto* close = [NSButton buttonWithTitle:@"Done" target:self action:@selector(closeMRI:)];
     close.frame = NSMakeRect(width - 107, 15, 85, 30);
@@ -1801,11 +1828,55 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         return;
     }
     const auto notes = _scan->notes();
+    _caseSummary = [NSTextField wrappingLabelWithString:@""];
+    _caseSummary.font = [NSFont systemFontOfSize:12];
+    _caseSummary.textColor = muted();
+    _caseSummary.maximumNumberOfLines = 3;
+    _caseSummary.frame = NSMakeRect(22, height - 111, width - 362, 59);
+    [content addSubview:_caseSummary];
+
+    _showAnatomy = [NSButton buttonWithTitle:@"Show 3D" target:self action:@selector(toggleAnatomy:)];
+    _showAnatomy.frame = NSMakeRect(width - 150, height - 48, 128, 29);
+    _reviewContour = [NSButton buttonWithTitle:@"Contour review…" target:self action:@selector(reviewContour:)];
+    _reviewContour.frame = NSMakeRect(width - 305, height - 48, 147, 29);
+    [content addSubview:_showAnatomy];
+    [content addSubview:_reviewContour];
+
+    if (hasTargets) {
+        _targetPicker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(width - 643, height - 48, 158, 29) pullsDown:NO];
+        _targetPicker.target = self;
+        _targetPicker.action = @selector(selectTarget:);
+        populateTargetPicker(_targetPicker, *_scan);
+        [content addSubview:_targetPicker];
+    }
+    if (lumbar) {
+        _reviewNumbering = [NSButton buttonWithTitle:@"Review vertebral level…" target:self action:@selector(reviewNumbering:)];
+        _reviewNumbering.frame = NSMakeRect(width - 643, height - 48, 158, 29);
+        [content addSubview:_reviewNumbering];
+    }
+    if (_localScanTitle) {
+        _matchCase = [NSButton buttonWithTitle:@"Match appointment…" target:self action:@selector(matchCase:)];
+        _matchCase.frame = NSMakeRect(width - 479, height - 48, 166, 29);
+        [content addSubview:_matchCase];
+    }
+    if (followupURL) {
+        _compareFollowup = [NSButton buttonWithTitle:@"Compare follow-up" target:self action:@selector(toggleFollowup:)];
+        _compareFollowup.frame = NSMakeRect(width - 479, height - 48, 166, 29);
+        _compareFollowup.toolTip = @"Compare registered MRI at the same slice position";
+        [content addSubview:_compareFollowup];
+    }
+    _contourReviewStatus = [NSTextField wrappingLabelWithString:@""];
+    _contourReviewStatus.textColor = accent();
+    _contourReviewStatus.font = [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
+    _contourReviewStatus.alignment = NSTextAlignmentRight;
+    _contourReviewStatus.frame = NSMakeRect(width - 330, height - 102, 308, 50);
+    [content addSubview:_contourReviewStatus];
+
+    const BOOL hasRegisteredReview = !_localScanTitle && !_casePicker.hidden && _resectionURL;
     auto* attribution = [NSMutableAttributedString new];
     NSURL* sourceURL = notes.sourceUrl.len ? [NSURL URLWithString:nsString(notes.sourceUrl)] : nil;
-    paragraph(attribution, nsString(notes.collection), 12, NSFontWeightMedium, accent(), 0,
-              sourceURL);
-    auto* source = [[NSTextView alloc] initWithFrame:NSMakeRect(21, height - 72, width - 566, 21)];
+    paragraph(attribution, nsString(notes.collection), 12, NSFontWeightMedium, accent(), 0, sourceURL);
+    auto* source = [[NSTextView alloc] initWithFrame:NSMakeRect(22, 20, width - (hasRegisteredReview ? 293 : 142), 19)];
     source.toolTip = nsString(notes.preparation);
     source.editable = NO;
     source.selectable = YES;
@@ -1814,124 +1885,134 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     source.textContainerInset = NSMakeSize(0, 0);
     source.linkTextAttributes = _detail.linkTextAttributes;
     [source.textStorage setAttributedString:attribution];
+    [content addSubview:source];
 
-    _showAnatomy = [NSButton buttonWithTitle:@"Show 3D" target:self action:@selector(toggleAnatomy:)];
-    _showAnatomy.frame = NSMakeRect(width - 150, height - 48, 128, 29);
-    _approveContour = [NSButton buttonWithTitle:@"Approve" target:self action:@selector(recordContourDecision:)];
-    _approveContour.accessibilityLabel = @"Approve contour";
-    _approveContour.frame = NSMakeRect(width - 259, height - 48, 101, 29);
-    _rejectContour = [NSButton buttonWithTitle:@"Reject" target:self action:@selector(recordContourDecision:)];
-    _rejectContour.accessibilityLabel = @"Reject contour";
-    _rejectContour.frame = NSMakeRect(width - 359, height - 48, 92, 29);
-
-    _contourFingerprint = contourReviewFingerprint(*_scan);
-    _contourReview = [_unsavedRejections containsObject:_contourFingerprint] ? nil : loadContourReview(_contourFingerprint);
-    _contourReviewStatus = label(@"", 12, muted(), NSFontWeightMedium);
-    _contourReviewStatus.frame = NSMakeRect(width - 539, height - 72, 283, 21);
-    _contourReviewStatus.alignment = NSTextAlignmentRight;
-    _contourReviewStatus.lineBreakMode = NSLineBreakByTruncatingTail;
-    auto* reviewerLabel = label(@"Reviewer", 12, muted());
-    reviewerLabel.frame = NSMakeRect(width - 246, height - 72, 53, 21);
-    _contourReviewer = [NSTextField textFieldWithString:_contourReview[@"reviewer"] ?: @""];
-    _contourReviewer.placeholderString = @"Full name";
-    _contourReviewer.accessibilityLabel = @"Contour reviewer";
-    _contourReviewer.frame = NSMakeRect(width - 188, height - 73, 166, 22);
-    if ([_contourReview[@"decision"] isEqual:@"rejected"] || [_unsavedRejections containsObject:_contourFingerprint])
-        _outline.state = NSControlStateValueOff;
-    [self updateContourReviewControls];
-
-    if (followupURL) {
-        _compareFollowup = [NSButton buttonWithTitle:@"Compare follow-up" target:self action:@selector(toggleFollowup:)];
-        _compareFollowup.frame = NSMakeRect(width - 521, height - 48, 150, 29);
-        _compareFollowup.toolTip = @"Compare registered MRI at the same slice position";
-        [content addSubview:_compareFollowup];
-    }
-    auto* sourceDetails = [NSMutableArray<NSString*> arrayWithObject:nsString(notes.sequence)];
-    NSString* collection = nsString(notes.collection);
-    NSString* segmentation = ([collection isEqualToString:@"Local DICOM series"] || [collection isEqualToString:@"PACS DICOMweb"]) ?
-        nsString(notes.segmentation) : (_localScanTitle ? @"Case label" : @"Source tumor label");
-    if (segmentation.length) [sourceDetails addObject:segmentation];
-    if (notes.licence.len) [sourceDetails addObject:nsString(notes.licence)];
-    const BOOL hasRegisteredReview = !_localScanTitle && !_casePicker.hidden && _resectionURL;
-    auto* info = label([sourceDetails componentsJoinedByString:@" · "], 12, muted());
-    info.frame = NSMakeRect(22, 20, width - (hasRegisteredReview ? 293 : 142), 21);
-    info.lineBreakMode = NSLineBreakByTruncatingTail;
-    info.toolTip = info.stringValue;
     if (hasRegisteredReview) {
-        auto* review = [NSButton buttonWithTitle:@"Review resection" target:self action:@selector(reviewResectionFromMRI:)];
-        review.accessibilityLabel = @"Review resection with MRI";
-        review.frame = NSMakeRect(width - 265, 15, 145, 30);
-        [content addSubview:review];
+        _reviewResection = [NSButton buttonWithTitle:@"Review resection" target:self action:@selector(reviewResectionFromMRI:)];
+        _reviewResection.accessibilityLabel = @"Review resection with MRI";
+        _reviewResection.frame = NSMakeRect(width - 265, 15, 145, 30);
+        [content addSubview:_reviewResection];
     }
-    for (NSView* view in @[source, info, _showAnatomy, _approveContour, _rejectContour,
-                           _contourReviewStatus, reviewerLabel, _contourReviewer])
-        [content addSubview:view];
+    if (_caseReview.rejected) _outline.state = NSControlStateValueOff;
+    [self updateReviewControls];
     [self changePlane:nil];
     [_window beginSheet:_sheet completionHandler:nil];
 }
 
-- (BOOL)contourIsApproved {
-    return [_contourReview[@"decision"] isEqual:@"approved"];
+- (void)selectTarget:(NSPopUpButton*)sender {
+    if (!_scan || sender.indexOfSelectedItem < 0) return;
+    const auto index = static_cast<unsigned>(sender.indexOfSelectedItem);
+    if (index == _scan->selectedTarget()) return;
+    if (_anatomyPanel) [self toggleAnatomy:nil];
+    [_slice clearScan];
+    _sliceInfo.stringValue = @"";
+    try {
+        if (!_scan->selectTarget(index) || !_scan->checkAlignment())
+            throw std::runtime_error("The selected target could not be aligned to its source MRI.");
+        _caseReview = [_caseReview reviewForSelectedTarget:*_scan];
+        _outline.state = _caseReview.rejected ? NSControlStateValueOff : NSControlStateValueOn;
+        _showAnatomy.title = @"Show 3D";
+        [self updateReviewControls];
+        [self changePlane:nil];
+    } catch (const std::exception& error) {
+        [self closeMRI:nil];
+        [self showScanMessage:@"Target could not be opened" details:[NSString stringWithUTF8String:error.what()]];
+    }
 }
 
-- (void)updateContourReviewControls {
-    const BOOL approved = [self contourIsApproved];
-    const BOOL rejected = [_contourReview[@"decision"] isEqual:@"rejected"];
-    if (approved || rejected) {
-        _contourReviewStatus.stringValue = [NSString stringWithFormat:@"%@ by %@",
-            approved ? @"Contour approved" : @"Contour rejected", _contourReview[@"reviewer"]];
-    } else {
-        _contourReviewStatus.stringValue = @"Check the contour in all three MRI planes";
-    }
+- (void)updateReviewControls {
+    const BOOL matched = _caseReview.matchesAppointment;
+    const BOOL approved = _caseReview.canPresent;
+    if (_anatomyPanel && !approved) [self toggleAnatomy:nil];
+    _caseSummary.stringValue = _caseReview.sourceSummary;
+    _caseSummary.toolTip = _caseSummary.stringValue;
+    _contourReviewStatus.stringValue = _caseReview.status;
     _contourReviewStatus.toolTip = _contourReviewStatus.stringValue;
-    _approveContour.enabled = !approved;
-    _rejectContour.enabled = !rejected;
+    _matchCase.title = matched ? @"Recheck appointment…" : @"Match appointment…";
     _showAnatomy.enabled = approved && ![_showAnatomy.title isEqual:@"3D unavailable"];
-    _showAnatomy.toolTip = approved ? nil : @"Approve the contour to show 3D";
+    _reviewResection.enabled = approved;
+    _reviewContour.enabled = matched;
+    _reviewNumbering.enabled = matched;
+    if (_anatomy && _caseReview.requiresLumbarNumbering)
+        _anatomy.accessibilityLabel = [NSString stringWithFormat:@"Scan-derived lumbar spine and finding at %@",
+            _caseReview.numberingLevel];
+    _planes.enabled = _slider.enabled = _outline.enabled = _focusButton.enabled = matched;
+    if (!matched) {
+        [_slice clearScan];
+        _sliceInfo.stringValue = @"";
+    }
 }
 
-- (void)recordContourDecision:(NSButton*)sender {
-    if (!_scan || !_contourFingerprint || !_sheet) return;
-    const bool approve = sender == _approveContour;
-    NSString* entered = _contourReviewer.currentEditor.string ?: _contourReviewer.stringValue;
-    NSString* reviewer = [entered
-        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!reviewer.length) {
-        _contourReviewStatus.stringValue = @"Enter the reviewer name";
-        [_sheet makeFirstResponder:_contourReviewer];
-        return;
-    }
-    if (approve && _outline.state != NSControlStateValueOn) {
-        _outline.state = NSControlStateValueOn;
-        [self updateSlice:nil];
-        _contourReviewStatus.stringValue = @"Check all three planes, then approve";
-        return;
-    }
-    if (!approve) {
-        if (_anatomyPanel) [self toggleAnatomy:nil];
-        _contourReview = nil;
-        if (!_unsavedRejections) _unsavedRejections = [NSMutableSet new];
-        [_unsavedRejections addObject:_contourFingerprint];
-        _outline.state = NSControlStateValueOff;
-        [self updateSlice:nil];
-    }
+- (void)refreshCaseReview {
+    if (![_caseReview refresh]) return;
+    if (_caseReview.rejected) _outline.state = NSControlStateValueOff;
+    [self updateReviewControls];
+    [self updateSlice:nil];
+}
 
-    NSError* error = nil;
-    NSDictionary* record = saveContourReview(_contourFingerprint, approve, reviewer, _scan->notes(), &error);
-    if (record) {
-        _contourReview = record;
-        [_unsavedRejections removeObject:_contourFingerprint];
-    }
-    [self updateContourReviewControls];
-    if (!record) {
-        _contourReviewStatus.stringValue = @"Could not save the contour review";
-        _contourReviewStatus.toolTip = error.localizedDescription;
-    }
+- (void)checkOpenReview:(id)sender {
+    (void)sender;
+    [self refreshCaseReview];
+    if ([_filmReview refresh] && !_filmReview.canPresent) [self closeResection:nil];
+}
+
+- (void)applicationDidBecomeActive:(NSNotification*)notification {
+    [self checkOpenReview:notification];
+}
+
+- (void)applicationWillTerminate:(NSNotification*)notification {
+    (void)notification;
+    [_reviewPoll invalidate];
+}
+
+- (void)matchCase:(id)sender {
+    (void)sender;
+    LFContourReview* review = _caseReview;
+    [review clearAppointment];
+    [self updateReviewControls];
+    [review promptForAppointmentInWindow:_sheet completion:^(BOOL matched) {
+        if (self->_caseReview != review) return;
+        [self updateReviewControls];
+        if (matched) {
+            self->_outline.state = review.rejected ? NSControlStateValueOff : NSControlStateValueOn;
+            [self changePlane:nil];
+        }
+    }];
+}
+
+- (void)reviewContour:(id)sender {
+    (void)sender;
+    [self refreshCaseReview];
+    if (!_caseReview.matchesAppointment) return;
+    LFContourReview* review = _caseReview;
+    [review promptForDecisionInWindow:_sheet completion:^(BOOL saved) {
+        (void)saved;
+        if (self->_caseReview != review) return;
+        if (review.rejected) self->_outline.state = NSControlStateValueOff;
+        [self updateReviewControls];
+        [self updateSlice:nil];
+    }];
+}
+
+- (void)reviewNumbering:(id)sender {
+    (void)sender;
+    [self refreshCaseReview];
+    if (!_scan || !_caseReview.matchesAppointment) return;
+    LFContourReview* review = _caseReview;
+    [review promptForNumberingInWindow:_sheet scan:*_scan completion:^{
+        if (self->_caseReview != review) return;
+        [self updateReviewControls];
+        [self updateSlice:nil];
+    }];
 }
 
 - (void)toggleAnatomy:(id)sender {
     (void)sender;
-    if (!_anatomyPanel && ![self contourIsApproved]) return;
+    if (!_anatomyPanel) {
+        [self refreshCaseReview];
+        if (!_caseReview.canPresent) return;
+        [self changePlane:nil];
+    }
     if (_followupSlice) [self closeFollowupComparison];
     auto* content = _sheet.contentView;
     const CGFloat width = NSWidth(content.bounds);
@@ -1941,7 +2022,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     const CGFloat gap = 18;
     const CGFloat paneWidth = show ? std::floor((width - margin * 2 - gap) * 0.5) : width - margin * 2;
     if (show) {
-        _anatomyPanel = [[NSView alloc] initWithFrame:NSMakeRect(margin + paneWidth + gap, 58, paneWidth, height - 134)];
+        _anatomyPanel = [[NSView alloc] initWithFrame:NSMakeRect(margin + paneWidth + gap, 58, paneWidth, height - 177)];
         const CGFloat paneHeight = NSHeight(_anatomyPanel.bounds);
         background(_anatomyPanel, 0x192226, 8);
         _anatomyMode = [NSSegmentedControl segmentedControlWithLabels:@[@"Translucent", @"Linked slice"]
@@ -1950,12 +2031,16 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         _anatomyMode.selectedSegment = 0;
         _anatomyMode.frame = NSMakeRect(12, paneHeight - 41, paneWidth - 24, 29);
         auto* hint = label(@"Drag to rotate · Scroll to zoom", 12, muted());
-        hint.frame = NSMakeRect(12, 6, paneWidth - 24, 20);
+        hint.frame = NSMakeRect(12, 6, paneWidth - 160, 20);
+        auto* scan = [NSButton buttonWithTitle:@"Finding → Scan" target:self action:@selector(findingToScan:)];
+        scan.frame = NSMakeRect(paneWidth - 142, 2, 132, 28);
         _anatomy = [[LibraryAnatomyView alloc] initWithFrame:NSMakeRect(0, 32, paneWidth, paneHeight - 80)];
         _anatomy.accessibilityElement = YES;
         _anatomy.accessibilityRole = NSAccessibilityImageRole;
-        _anatomy.accessibilityLabel = @"Translucent scan-derived brain and tumor";
-        for (NSView* view in @[_anatomyMode, _anatomy, hint]) [_anatomyPanel addSubview:view];
+        _anatomy.accessibilityLabel = _caseReview.requiresLumbarNumbering
+            ? [NSString stringWithFormat:@"Scan-derived lumbar spine and finding at %@", _caseReview.numberingLevel]
+            : @"Translucent scan-derived brain and tumor";
+        for (NSView* view in @[_anatomyMode, _anatomy, hint, scan]) [_anatomyPanel addSubview:view];
         [content addSubview:_anatomyPanel];
         try {
             [_anatomy showCase:*_scan];
@@ -1969,12 +2054,20 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         [self closeAnatomy];
     }
     _showAnatomy.title = show ? @"Hide 3D" : @"Show 3D";
-    _outline.frame = NSMakeRect(show ? margin : 281, height - (show ? 139 : 106), 155, 22);
+    _outline.frame = NSMakeRect(show ? margin : 281, height - (show ? 177 : 144), 155, 22);
     _focusButton.frame = NSMakeRect(show ? margin + paneWidth - 168 : width - 321,
-                                     height - (show ? 142 : 110), show ? 168 : 180, 29);
-    _slice.frame = NSMakeRect(margin, 112, paneWidth, height - (show ? 269 : 230));
+                                     height - (show ? 180 : 148), show ? 168 : 180, 29);
+    _slice.frame = NSMakeRect(margin, 112, paneWidth, height - (show ? 307 : 268));
     _slider.frame = NSMakeRect(margin, 82, paneWidth, 22);
     _sliceInfo.frame = NSMakeRect(margin, 58, paneWidth, 19);
+}
+
+- (void)findingToScan:(id)sender {
+    (void)sender;
+    [self refreshCaseReview];
+    if (!_caseReview.canPresent || !_anatomyMode) return;
+    _anatomyMode.selectedSegment = 1;
+    [self changePlane:nil];
 }
 
 - (void)toggleFollowup:(id)sender {
@@ -2001,16 +2094,16 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     const CGFloat gap = 18.0;
     const CGFloat paneWidth = std::floor((width - 2 * margin - gap) * 0.5);
     const CGFloat right = margin + paneWidth + gap;
-    _slice.frame = NSMakeRect(margin, 112, paneWidth, height - 262);
-    _followupSlice = [[LibraryScanView alloc] initWithFrame:NSMakeRect(right, 112, paneWidth, height - 262)];
+    _slice.frame = NSMakeRect(margin, 112, paneWidth, height - 300);
+    _followupSlice = [[LibraryScanView alloc] initWithFrame:NSMakeRect(right, 112, paneWidth, height - 300)];
     _followupSlice.accessibilityElement = YES;
     _followupSlice.accessibilityRole = NSAccessibilityImageRole;
     _preoperativeLabel = label(@"Preoperative MRI", 13, ink(), NSFontWeightSemibold);
-    _preoperativeLabel.frame = NSMakeRect(margin, height - 143, paneWidth, 20);
+    _preoperativeLabel.frame = NSMakeRect(margin, height - 181, paneWidth, 20);
     NSString* timepoint = [NSString stringWithFormat:@"Follow-up MRI · %u days after surgery",
                            lf_followup_days(_followup.get())];
     _followupLabel = label(timepoint, 13, ink(), NSFontWeightSemibold);
-    _followupLabel.frame = NSMakeRect(right, height - 143, paneWidth, 20);
+    _followupLabel.frame = NSMakeRect(right, height - 181, paneWidth, 20);
     _followupLabel.toolTip = @"Rigidly aligned to the preoperative MRI. Each scan uses its own display window.";
     for (NSView* view in @[_preoperativeLabel, _followupLabel, _followupSlice]) [content addSubview:view];
     [_followupSlice setFocused:_focused animated:NO];
@@ -2025,13 +2118,15 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _preoperativeLabel = nil;
     _followupLabel = nil;
     const NSRect bounds = _sheet.contentView.bounds;
-    _slice.frame = NSMakeRect(22, 112, NSWidth(bounds) - 44, NSHeight(bounds) - 230);
+    _slice.frame = NSMakeRect(22, 112, NSWidth(bounds) - 44, NSHeight(bounds) - 268);
     _compareFollowup.title = @"Compare follow-up";
     [self updateSlice:nil];
 }
 
 - (void)changeAnatomyMode:(id)sender {
     (void)sender;
+    [self refreshCaseReview];
+    if (!_caseReview.canPresent) return;
     if (_anatomyMode.selectedSegment == 0) {
         [_anatomy showReveal:*_scan];
         _anatomy.accessibilityLabel = @"Translucent scan-derived brain and tumor";
@@ -2053,26 +2148,27 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     const CGFloat height = NSHeight(content.bounds);
     const CGFloat margin = compact ? 14 : 22;
     const CGFloat innerWidth = width - 2 * margin;
+    const CGFloat identitySpace = _caseReview && !compact ? 38 : 0;
     _planes = [NSSegmentedControl segmentedControlWithLabels:planeLabels()
         trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changePlane:)];
-    _planes.frame = NSMakeRect(margin, height - (compact ? 72 : 109), 245, 29);
+    _planes.frame = NSMakeRect(margin, height - (compact ? 72 : 109) - identitySpace, 245, 29);
     _planes.selectedSegment = 0;
     _planes.accessibilityLabel = @"Scan plane";
 
-    _outline = [NSButton checkboxWithTitle:@"Tumor outline" target:self action:@selector(updateSlice:)];
-    _outline.frame = NSMakeRect(compact ? margin : 281, height - 106, 155, 22);
+    _outline = [NSButton checkboxWithTitle:@"Contour outline" target:self action:@selector(updateSlice:)];
+    _outline.frame = NSMakeRect(compact ? margin : 281, height - 106 - identitySpace, 155, 22);
     _outline.state = NSControlStateValueOn;
     _focusButton = [NSButton buttonWithTitle:compact ? @"Focus" : @"Focus on finding"
                                     target:self action:@selector(toggleFocus:)];
     _focusButton.frame = NSMakeRect(compact ? width - 107 : width - 321,
-                                    height - 110, compact ? 93 : 180, 29);
+                                    height - 110 - identitySpace, compact ? 93 : 180, 29);
     _focusButton.accessibilityLabel = @"Focus on finding";
     _outline.hidden = _mriPreview != nullptr;
     _focusButton.hidden = _mriPreview != nullptr;
     _focused = NO;
 
     _slice = [[LibraryScanView alloc] initWithFrame:NSMakeRect(margin, compact ? 64 : 112,
-                                                             innerWidth, height - (compact ? 182 : 230))];
+                                                             innerWidth, height - (compact ? 182 : 230) - identitySpace)];
     _slice.accessibilityElement = YES;
     _slice.accessibilityRole = NSAccessibilityImageRole;
     _slider = [NSSlider sliderWithValue:0 minValue:0 maxValue:1 target:self action:@selector(updateSlice:)];
@@ -2102,6 +2198,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 
 - (void)updateSlice:(id)sender {
     (void)sender;
+    if (_caseReview && !_caseReview.matchesAppointment) return;
     const NSInteger segment = _planes.selectedSegment;
     const Plane plane = planes.at(segment);
     const unsigned index = static_cast<unsigned>(_slider.integerValue);
@@ -2114,6 +2211,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         return;
     }
     const BOOL outline = _outline.state == NSControlStateValueOn;
+    if (outline && index == _scan->findingSlice(plane) && !_followupSlice) [_caseReview inspectPlane:plane];
     const auto image = _followupSlice ? _scan->comparisonScan(_followup.get(), plane, index, true, outline)
                                        : _scan->scanImage(plane, index, outline);
     const auto& volume = _scan->volume();
@@ -2182,12 +2280,14 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _followup.reset();
     [self closeAnatomy];
     _showAnatomy = nil;
-    _approveContour = nil;
-    _rejectContour = nil;
-    _contourReviewer = nil;
+    _matchCase = nil;
+    _reviewContour = nil;
+    _reviewNumbering = nil;
+    _reviewResection = nil;
+    _targetPicker = nil;
+    _caseSummary = nil;
     _contourReviewStatus = nil;
-    _contourFingerprint = nil;
-    _contourReview = nil;
+    _caseReview = nil;
     [_window endSheet:_sheet returnCode:response];
     _sheet = nil;
     [self clearScanControls];

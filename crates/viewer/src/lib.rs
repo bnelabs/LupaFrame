@@ -1039,18 +1039,29 @@ async fn read_local_case(files: &[web_sys::File]) -> Result<Demo, String> {
             .map_err(|_| "The browser could not read one of the files.".to_owned())?;
         Ok(js_sys::Uint8Array::new(&buffer).to_vec())
     }
-    if files.len() == 1 && files[0].name().to_lowercase().ends_with(".lfcase") {
-        return Demo::decode_bundle(&file_bytes(&files[0]).await?);
+    let demo = if files.len() == 1 && files[0].name().to_lowercase().ends_with(".lfcase") {
+        let bytes = file_bytes(&files[0]).await?;
+        if bytes.starts_with(lupa_case::lumbar::MAGIC) {
+            return Err(
+                "Open lumbar cases in the native app to review vertebral numbering.".into(),
+            );
+        }
+        Demo::decode_bundle(&bytes)?
+    } else {
+        let mut content = Vec::new();
+        for name in ["demo.json", "volume.gz", "brain.gz", "finding.gz"] {
+            let file = files
+                .iter()
+                .find(|file| file.name() == name)
+                .ok_or_else(|| "Choose all four prepared case files together.".to_owned())?;
+            content.push(file_bytes(file).await?);
+        }
+        Demo::decode(&content[0], &content[1], &content[2], &content[3])?
+    };
+    if demo.metadata.provenance.requires_lumbar_numbering {
+        return Err("Open lumbar cases in the native app to review vertebral numbering.".into());
     }
-    let mut content = Vec::new();
-    for name in ["demo.json", "volume.gz", "brain.gz", "finding.gz"] {
-        let file = files
-            .iter()
-            .find(|file| file.name() == name)
-            .ok_or_else(|| "Choose all four prepared case files together.".to_owned())?;
-        content.push(file_bytes(file).await?);
-    }
-    Demo::decode(&content[0], &content[1], &content[2], &content[3])
+    Ok(demo)
 }
 
 #[wasm_bindgen(start)]
