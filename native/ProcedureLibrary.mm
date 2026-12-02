@@ -634,7 +634,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     [_thumbnail setAccessibilityElement:YES];
     [_thumbnail setAccessibilityRole:NSAccessibilityImageRole];
     [_thumbnail setAccessibilityLabel:@"Axial source MRI"];
-    _inspect = [NSButton buttonWithTitle:@"Inspect MRI" target:self action:@selector(inspectMRI:)];
+    _inspect = [NSButton buttonWithTitle:@"Inspect MRI" target:self action:@selector(inspectSelectedExample:)];
     _inspect.contentTintColor = accent();
     _playResection = [NSButton buttonWithTitle:@"Play 3D resection" target:self action:@selector(playResection:)];
     _playResection.bezelColor = accent();
@@ -789,29 +789,60 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     [self showSelectedProcedure];
 }
 
-- (void)showSelectedProcedure {
+- (NSDictionary*)selectedProcedure {
     const NSInteger row = _list.selectedRow;
-    _selected = row >= 0 && static_cast<NSUInteger>(row) < _visible.count ? _visible[row] : nil;
-    NSString* exampleID = _selected[@"case"];
-    const BOOL meningioma = [exampleID isEqualToString:@"meningioma"];
+    return row >= 0 && static_cast<NSUInteger>(row) < _visible.count ? _visible[row] : nil;
+}
+
+- (NSString*)exampleIDForProcedure:(NSDictionary*)procedure {
+    NSString* exampleID = procedure[@"case"];
+    if (_hasReferenceCases && [exampleID isEqualToString:@"meningioma"])
+        return _casePicker.selectedItem.representedObject;
+    return exampleID;
+}
+
+- (void)refreshLibrarySelection {
+    NSDictionary* procedure = [self selectedProcedure];
+    NSString* exampleID = [self exampleIDForProcedure:procedure];
+    if (procedure != _selected || (exampleID != _loadedCase && ![exampleID isEqualToString:_loadedCase]))
+        [self showSelectedProcedure];
+}
+
+- (BOOL)prepareSelectedExample {
+    if (_window.attachedSheet || _sheet || _resectionSheet || _scanTask || _localScanTitle) return NO;
+    // The control's selection can change before AppKit delivers its change action.
+    [self refreshLibrarySelection];
+    return _scan && _loadedCase.length;
+}
+
+- (NSString*)loadedExampleTitle {
+    const NSUInteger index = _loadedCase ? [referenceCaseIDs() indexOfObject:_loadedCase] : NSNotFound;
+    return index == NSNotFound ? _selected[@"name"] : referenceCaseTitles()[index];
+}
+
+- (void)showSelectedProcedure {
+    if (_sheet || _resectionSheet) return;
+    _selected = [self selectedProcedure];
+    NSString* exampleID = [self exampleIDForProcedure:_selected];
+    const BOOL meningioma = [_selected[@"case"] isEqualToString:@"meningioma"];
     const BOOL useReference = meningioma && _hasReferenceCases;
     _casePicker.hidden = !useReference;
     _previewTitle.hidden = useReference;
     _resectionURL = nil;
     _rimPassURL = nil;
     _firstRimURL = nil;
-    if (useReference) {
-        exampleID = _casePicker.selectedItem.representedObject;
+    if (useReference && exampleID) {
         _resectionURL = referenceReview(exampleID);
         _rimPassURL = referenceAsset(exampleID, @"rim-4k", @"mp4");
         _firstRimURL = referenceAsset(exampleID, @"rim-first-4k", @"mp4");
-    } else if (meningioma) {
+    } else if (meningioma && !useReference) {
         _resectionURL = [NSBundle.mainBundle URLForResource:@"meningioma-resection" withExtension:@"mp4"];
     }
     _playResection.title = useReference ? @"Review resection" : @"Play 3D resection";
     _preview.hidden = exampleID == nil;
     _playResection.hidden = _resectionURL == nil;
-    if (!_preview.hidden) [self loadExample:exampleID];
+    [self loadExample:exampleID];
+    _playResection.enabled = _scan && _resectionURL;
 
     auto* content = [NSMutableAttributedString new];
     if (_selected) {
@@ -842,10 +873,16 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 - (void)loadExample:(NSString*)caseID {
     if ([_loadedCase isEqualToString:caseID]) return;
     _thumbnail.hidden = YES;
+    [_thumbnail clearScan];
     _inspect.enabled = NO;
-    _previewMeasure.stringValue = @"Loading MRI…";
+    _playResection.enabled = NO;
     _scan.reset();
     _loadedCase = nil;
+    if (!caseID.length) {
+        _previewMeasure.stringValue = @"";
+        return;
+    }
+    _previewMeasure.stringValue = @"Loading MRI…";
     const auto* resources = NSBundle.mainBundle.resourcePath.fileSystemRepresentation;
     std::filesystem::path directory = std::filesystem::path(resources) / "case";
     if ([caseID isEqualToString:@"schwannoma"]) directory /= "schwannoma";
@@ -856,6 +893,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         _scan = std::make_unique<CaseData>(directory);
         const auto preview = _scan->scanImage(Plane::Axial, _scan->findingSlice(Plane::Axial), false);
         [_thumbnail setScan:preview plane:Plane::Axial];
+        _thumbnail.accessibilityLabel = @"Axial source MRI";
         lf_bytes_drop(preview.rgba);
         _loadedCase = caseID;
         _previewMeasure.stringValue = [NSString stringWithFormat:@"Tumor label · %.2f mL", _scan->volume().finding_volume_ml];
@@ -863,15 +901,14 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         _thumbnail.hidden = NO;
     } catch (const std::exception& error) {
         NSLog(@"LupaFrame example scan: %s", error.what());
+        _scan.reset();
         _previewMeasure.stringValue = @"Example MRI unavailable";
-        _inspect.enabled = NO;
-        _thumbnail.hidden = YES;
     }
 }
 
 - (void)playResection:(id)sender {
     (void)sender;
-    [self openResectionWithPlane:-1 slice:0 outline:YES];
+    if ([self prepareSelectedExample]) [self openResectionWithPlane:-1 slice:0 outline:YES];
 }
 
 - (void)reviewResectionFromMRI:(id)sender {
@@ -881,7 +918,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     const NSInteger plane = _planes.selectedSegment;
     const NSInteger slice = _slider.integerValue;
     const BOOL outline = _outline.state == NSControlStateValueOn;
-    [self closeMRI:nil];
+    [self dismissMRIWithResponse:NSModalResponseOK];
     [self openResectionWithPlane:plane slice:slice outline:outline];
 }
 
@@ -908,7 +945,8 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     _resectionSheet.releasedWhenClosed = NO;
     _resectionSheet.appearance = _window.appearance;
-    _resectionSheet.title = _casePicker.hidden ? @"Meningioma resection" : _casePicker.titleOfSelectedItem;
+    const BOOL registered = _loadedCase && [referenceCaseIDs() containsObject:_loadedCase];
+    _resectionSheet.title = [self loadedExampleTitle];
     auto* content = _resectionSheet.contentView;
     background(content, 0x151c20);
 
@@ -919,8 +957,8 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _reviewFilm.accessibilityLabel = @"Meningioma resection video";
     [content addSubview:_reviewFilm];
 
-    NSString* description = _casePicker.hidden ? @"Published MRI anatomy · Illustrative tumor debulking"
-                                               : @"Registered MRI · Modeled procedure";
+    NSString* description = registered ? @"Registered MRI · Modeled procedure"
+                                       : @"Published MRI anatomy · Illustrative tumor debulking";
     auto* scope = label(description, 12, muted());
     const BOOL fromMRI = plane >= 0;
     const CGFloat closeWidth = fromMRI ? 108 : 76;
@@ -974,7 +1012,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     NSString* openingChapter = nil;
     if (fromMRI && [_loadedCase isEqualToString:@"remind-017"]) openingChapter = @"Internal debulking";
     if (fromMRI && [_loadedCase isEqualToString:@"sub-olf01"]) openingChapter = @"Modeled exposure and debulking";
-    [self loadReviewChapters:(_casePicker.hidden ? nil : _resectionPlayer.currentItem)
+    [self loadReviewChapters:(registered ? _resectionPlayer.currentItem : nil)
                       startingAt:openingChapter];
     if (!openingChapter) [_resectionPlayer play];
 }
@@ -1071,16 +1109,22 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 }
 
 - (void)returnToMRI:(id)sender {
+    (void)sender;
     const NSInteger plane = _planes.selectedSegment;
     const NSInteger slice = _slider.integerValue;
     const BOOL outline = _outline.state == NSControlStateValueOn;
-    [self closeResection:sender];
+    [self dismissResection];
     [self inspectMRI:nil];
     if (_sheet) [self restoreScanPlane:plane slice:slice outline:outline];
 }
 
 - (void)closeResection:(id)sender {
     (void)sender;
+    [self dismissResection];
+    [self refreshLibrarySelection];
+}
+
+- (void)dismissResection {
     [_resectionPlayer pause];
     [_window endSheet:_resectionSheet];
     if (_reviewMRI) [self clearScanControls];
@@ -1782,10 +1826,15 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     }];
 }
 
+- (void)inspectSelectedExample:(id)sender {
+    (void)sender;
+    if ([self prepareSelectedExample]) [self inspectMRI:nil];
+}
+
 - (void)inspectMRI:(id)sender {
     (void)sender;
     if (!_scan || _sheet || _resectionSheet || _scanTask) return;
-    NSString* caseTitle = _localScanTitle ?: (_casePicker.hidden ? _selected[@"name"] : _casePicker.titleOfSelectedItem);
+    NSString* caseTitle = _localScanTitle ?: [self loadedExampleTitle];
     [self inspectMriWithTitle:caseTitle source:nil backToStudy:nil];
 }
 
@@ -1936,7 +1985,8 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _contourReviewStatus.frame = NSMakeRect(width - 320, height - 105, 298, 49);
     [content addSubview:_contourReviewStatus];
 
-    const BOOL hasRegisteredReview = !_localScanTitle && !_casePicker.hidden && _resectionURL;
+    const BOOL hasRegisteredReview = !_localScanTitle && _loadedCase && _resectionURL
+        && [referenceCaseIDs() containsObject:_loadedCase];
     auto* attribution = [NSMutableAttributedString new];
     NSURL* sourceURL = notes.sourceUrl.len ? [NSURL URLWithString:nsString(notes.sourceUrl)] : nil;
     paragraph(attribution, nsString(notes.collection), 12, NSFontWeightMedium, workbenchAccent(), 0, sourceURL);
@@ -2361,6 +2411,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 - (void)closeMRI:(id)sender {
     (void)sender;
     [self dismissMRIWithResponse:NSModalResponseOK];
+    [self refreshLibrarySelection];
 }
 
 - (void)backFromMRI:(id)sender {
