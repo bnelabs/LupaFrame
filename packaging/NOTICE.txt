@@ -1,0 +1,3 @@
+LupaFrame is a work in progress for engineering evaluation with public practice cases.
+See data-sources.md for the bundled materials and their terms. The repository currently
+has no project-wide software license.

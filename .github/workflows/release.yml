@@ -1,0 +1,235 @@
+name: WIP prerelease
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the prerelease
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v0.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prerelease-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  LUPA_RUST_VERSION: '1.99.1'
+  CARGO_INCREMENTAL: '0'
+  CARGO_BUILD_JOBS: '2'
+
+jobs:
+  web:
+    name: Build and test the browser prototype
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: '${{ steps.version.outputs.version }}'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: |
+          rustup toolchain install "$LUPA_RUST_VERSION" --profile minimal --target wasm32-unknown-unknown
+          rustup override set "$LUPA_RUST_VERSION"
+      - name: Check version and changelog
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(python3 tools/release.py validate --tag "$GITHUB_REF_NAME")
+          else
+            version=$(python3 tools/release.py validate)
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Run Rust tests
+        run: cargo test --locked --workspace
+      - name: Build the browser assets
+        run: |
+          directory="$RUNNER_TEMP/wasm-bindgen"
+          mkdir "$directory"
+          archive=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz
+          curl --fail --silent --show-error --location --retry 2 \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" \
+            -o "$directory/$archive"
+          printf '%s  %s\n' 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f \
+            "$directory/$archive" | sha256sum --check
+          tar -xzf "$directory/$archive" -C "$directory" --strip-components=1
+          PATH="$directory:$PATH" sh tools/build-web.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: browser-assets
+          path: web/pkg/
+          if-no-files-found: error
+          retention-days: 3
+
+  package-browser:
+    name: '${{ matrix.name }} browser packages'
+    needs: web
+    runs-on: '${{ matrix.runner }}'
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86-64
+            runner: windows-2025
+            system: windows
+            arch: x86_64
+            target: x86_64-pc-windows-msvc
+          - name: Windows ARM64
+            runner: windows-11-arm
+            system: windows
+            arch: aarch64
+            target: aarch64-pc-windows-msvc
+          - name: Linux x86-64
+            runner: ubuntu-24.04
+            system: linux
+            arch: x86_64
+            target: x86_64-unknown-linux-gnu
+          - name: Linux ARM64
+            runner: ubuntu-24.04-arm
+            system: linux
+            arch: aarch64
+            target: aarch64-unknown-linux-gnu
+    env:
+      LUPA_TARGET: '${{ matrix.target }}'
+      LUPA_ARCH: '${{ matrix.arch }}'
+      LUPA_VERSION: '${{ needs.web.outputs.version }}'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: browser-assets
+          path: web/pkg/
+      - name: Build the native host
+        shell: bash
+        run: |
+          rustup toolchain install "$LUPA_RUST_VERSION" --profile minimal --target "$LUPA_TARGET"
+          rustup override set "$LUPA_RUST_VERSION"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export RUSTFLAGS="-C target-feature=+crt-static"
+          fi
+          cargo build --locked --release -p lupa-host --bin lupa-host --target "$LUPA_TARGET"
+      - name: Package and smoke-test Windows ZIP
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          python tools/release.py browser windows $env:LUPA_ARCH "target/$env:LUPA_TARGET/release/lupa-host.exe" web/pkg target/release-assets
+      - name: Build and check Linux packages
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            rpm pacman-package-manager fakeroot zstd libarchive-tools
+          python3 tools/release.py browser linux "$LUPA_ARCH" \
+            "target/$LUPA_TARGET/release/lupa-host" web/pkg target/release-assets
+          sudo apt-get install -y ./target/release-assets/*.deb
+          lupaframe --version
+          python3 tools/release.py smoke linux "$LUPA_ARCH" /usr/lib/lupaframe/lupa-host
+      - name: Install and smoke-test RPM on Fedora
+        if: matrix.system == 'linux'
+        run: |
+          docker run --rm \
+            -v "$PWD/target/release-assets:/packages:ro" \
+            -v "$PWD/tools/release.py:/verify.py:ro" \
+            registry.fedoraproject.org/fedora:44 \
+            bash -euc '
+              dnf -y -q install --setopt=install_weak_deps=False python3 /packages/*.rpm
+              lupaframe --version
+              python3 /verify.py smoke linux "$1" /usr/lib/lupaframe/lupa-host --version "$2"
+            ' verify "$LUPA_ARCH" "$LUPA_VERSION"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-${{ matrix.system }}-${{ matrix.arch }}
+          path: target/release-assets/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  package-macos:
+    name: Apple silicon native package
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+      LUPA_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: |
+          test "$(uname -m)" = arm64
+          rustup toolchain install "$LUPA_RUST_VERSION" --profile minimal
+          rustup override set "$LUPA_RUST_VERSION"
+          python3 tools/release.py validate
+      - name: Build with the bundled scan runtime
+        run: |
+          sh tools/build-scan-runtime.sh "$RUNNER_TEMP/scan-python"
+          LUPA_PREP_PYTHON_DIR="$RUNNER_TEMP/scan-python" sh tools/build-native.sh
+      - name: Package and check the native app
+        run: |
+          python3 tools/release.py macos target/native/LupaFrame.app target/release-assets "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-macos-arm64
+          path: target/release-assets/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    name: Prepare GitHub prerelease
+    needs: [web, package-browser, package-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      LUPA_VERSION: '${{ needs.web.outputs.version }}'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: release-*
+          path: target/release-assets/
+          merge-multiple: true
+      - name: Check artifacts and generate checksums
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pacman-package-manager
+          python3 tools/release.py finalize target/release-assets target/release-notes.md
+          (cd target/release-assets && sha256sum --check SHA256SUMS.txt)
+      - name: Publish the prerelease
+        if: >-
+          github.ref_type == 'tag' ||
+          (inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: |
+          tag="v$LUPA_VERSION"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+            source=(--verify-tag)
+          else
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null) || commit=
+            if [[ -n "$commit" && "$commit" != "$GITHUB_SHA" ]]; then
+              printf 'Tag %s belongs to a different commit.\n' "$tag" >&2
+              exit 1
+            fi
+            source=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$tag" target/release-assets/* "${source[@]}" \
+            --prerelease --latest=false \
+            --title "LupaFrame $LUPA_VERSION (work in progress)" \
+            --notes-file target/release-notes.md

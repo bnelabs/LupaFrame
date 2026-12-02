@@ -924,7 +924,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lupa-case"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "fast-surface-nets",
  "flate2",
@@ -936,7 +936,7 @@ dependencies = [
 
 [[package]]
 name = "lupa-host"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "axum",
  "dicom-object",
@@ -961,7 +961,7 @@ dependencies = [
 
 [[package]]
 name = "lupa-native"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "flate2",
  "lupa-case",
@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "lupa-render"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "bytemuck",
  "glam 0.30.10",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "lupa-viewer"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "console_error_panic_hook",
  "futures-util",
