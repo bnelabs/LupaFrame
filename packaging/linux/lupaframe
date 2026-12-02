@@ -1,2 +1,2 @@
 #!/bin/sh
-exec /usr/lib/lupaframe/lupa-host --open "$@"
+exec /usr/lib/lupaframe/lupaframe "$@"

@@ -8,6 +8,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -99,7 +100,7 @@ def notes(version):
         "## Try a practice case\n\n"
         "- **Mac** · Open LupaFrame and choose **Inspect MRI** on either bundled procedure. "
         "Use the axial, coronal, or sagittal view to locate the finding.\n"
-        "- **Windows and Linux** · Open the local viewer, pick a case, turn the 3D model, "
+        "- **Windows and Linux** · Open LupaFrame, pick a case, turn the 3D model, "
         "and move through the MRI slices.\n\n"
         f"[Watch the bundled meningioma preview]({release_source}/native/assets/meningioma-resection.mp4)\n\n"
         f"## Changes in {version}\n\n{entry[1].strip()}\n\n"
@@ -178,6 +179,48 @@ def smoke_host(binary, system, arch, version):
     print(f"Verified {system} {arch} {version}: native executable and packaged assets.")
 
 
+def smoke_desktop(binary, system, arch, launcher=None):
+    verify_machine(binary, system, arch)
+    with tempfile.TemporaryDirectory(prefix="lupa-desktop-smoke-") as scratch:
+        directory = Path(scratch).resolve()
+        report = directory / "result.json"
+        log = directory / "app.log"
+        with log.open("wb") as output:
+            try:
+                app = subprocess.run([(launcher or binary).resolve(), "--smoke-report", report],
+                                     cwd=directory, stdout=output, stderr=subprocess.STDOUT,
+                                     timeout=120)
+            except subprocess.TimeoutExpired as error:
+                raise ValueError(f"The desktop window did not close.\n{log.read_text(errors='replace')}") from error
+        evidence = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
+        if app.returncode or not evidence:
+            raise ValueError(f"The desktop smoke test failed ({app.returncode}). "
+                             f"{evidence}\n{log.read_text(errors='replace')}")
+        expected = {
+            "initialCase": "Meningioma consultation",
+            "case": "VS-SEG-101 · CC BY 4.0",
+            "source": "https://doi.org/10.7937/TCIA.9YTJ-5Q73",
+            "before": "Axial slice 26 of 105 · RAS 24.2, 16.5, -28.6 mm",
+            "after": "Axial slice 27 of 105 · RAS 24.2, 16.5, -27.1 mm",
+            "hasScan": True,
+            "printSlice": "Slice 27 / 105",
+        }
+        viewer = evidence["viewer"]
+        if (any(viewer.get(key) != value for key, value in expected.items())
+                or evidence["bytes"] != 7_929_684 or evidence["triangles"] != 158_592):
+            raise ValueError(f"The packaged MRI or STL differed from the practice case. {evidence}")
+        address = re.fullmatch(r"http://127\.0\.0\.1:(\d+)", evidence["url"])
+        if not address:
+            raise ValueError("The desktop viewer did not use a loopback listener.")
+        try:
+            with socket.create_connection(("127.0.0.1", int(address[1])), timeout=2):
+                raise ValueError("The local viewer still accepts connections after the app closed.")
+        except ConnectionRefusedError:
+            pass
+        print(f"Verified {system} {arch} desktop window and listener shutdown. "
+              f"{json.dumps(evidence, ensure_ascii=True)}")
+
+
 def browser_name(version, system, arch):
     return f"lupaframe-{version}-{system}-{arch}"
 
@@ -191,9 +234,11 @@ def write_notices(destination):
     shutil.copy2(PACKAGING / "craft-libs-MIT.txt", destination)
 
 
-def write_browser_files(stage, binary, wasm, system):
+def write_desktop_files(stage, binary, desktop, wasm, system):
     stage.mkdir()
     shutil.copy2(binary, stage)
+    executable = stage / ("LupaFrame.exe" if system == "windows" else "lupaframe")
+    shutil.copy2(desktop, executable)
     web = stage / "web"
     web.mkdir()
     for name in ("index.html", "app.css", "cases.json"):
@@ -204,7 +249,7 @@ def write_browser_files(stage, binary, wasm, system):
     if system == "windows":
         write_notices(stage)
         (stage / "Launch LupaFrame.cmd").write_bytes(
-            b'@echo off\r\n"%~dp0lupa-host.exe" --open %*\r\nif errorlevel 1 pause\r\n'
+            b'@echo off\r\nstart "" "%~dp0LupaFrame.exe" %*\r\n'
         )
     else:
         write_notices(stage / "share/doc/lupaframe")
@@ -213,6 +258,9 @@ def write_browser_files(stage, binary, wasm, system):
         (stage / "bin/lupaframe").chmod(0o755)
         (stage / "share/applications").mkdir()
         shutil.copy2(LINUX / "lupaframe.desktop", stage / "share/applications")
+        icons = stage / "share/icons/hicolor/scalable/apps"
+        icons.mkdir(parents=True)
+        shutil.copy2(ROOT / "native/assets/lupaframe-icon.svg", icons / "lupaframe.svg")
         licenses = stage / "share/licenses/lupaframe"
         licenses.mkdir(parents=True)
         shutil.copy2(ROOT / "LICENSE", licenses)
@@ -221,13 +269,13 @@ def write_browser_files(stage, binary, wasm, system):
         shutil.copy2(ROOT / "web/fonts/OFL.txt", licenses)
 
 
-def portable_browser(binary, wasm, output, system, arch, version):
+def portable_desktop(binary, desktop, wasm, output, system, arch, version):
     name = browser_name(version, system, arch)
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="lupa-package-") as scratch:
         scratch = Path(scratch)
         stage = scratch / name
-        write_browser_files(stage, binary, wasm, system)
+        write_desktop_files(stage, binary, desktop, wasm, system)
         if system == "windows":
             archive = Path(shutil.make_archive(str(output / name), "zip", scratch, name))
             unpacked = scratch / "unpacked"
@@ -240,7 +288,12 @@ def portable_browser(binary, wasm, output, system, arch, version):
             unpacked = scratch / "unpacked"
             unpacked.mkdir()
             run("tar", "-xzf", archive, "-C", unpacked)
-        smoke_host(unpacked / name / binary.name, system, arch, version)
+        staged = unpacked / name
+        smoke_host(staged / binary.name, system, arch, version)
+        if system == "windows":
+            smoke_desktop(staged / "LupaFrame.exe", system, arch)
+        else:
+            verify_machine(staged / "lupaframe", system, arch)
     return archive
 
 
@@ -263,16 +316,17 @@ def deb_package(archive, output, version, arch):
             f"Package: lupaframe\nVersion: {deb_version}\nArchitecture: {deb_arch}\n"
             "Maintainer: LupaFrame contributors <noreply@github.com>\n"
             "Section: graphics\nPriority: optional\n"
-            "Depends: libc6 (>= 2.39), libgcc-s1, xdg-utils\n"
+            "Depends: libc6 (>= 2.39), libgcc-s1, libwebkit2gtk-4.1-0, librsvg2-common, xdg-utils\n"
             "Homepage: https://github.com/bnelabs/LupaFrame\n"
-            "Description: Work-in-progress MRI browser viewer\n"
-            " Run the local LupaFrame browser viewer with public MRI practice cases.\n",
+            "Description: Work-in-progress desktop MRI viewer\n"
+            " Open MRI and 3D findings for bundled public practice cases.\n",
             encoding="utf-8",
         )
         run("dpkg-deb", "--root-owner-group", "--build", root, package)
         unpacked = Path(scratch) / "unpacked"
         run("dpkg-deb", "--extract", package, unpacked)
         smoke_host(unpacked / "usr/lib/lupaframe/lupa-host", "linux", arch, version)
+        verify_machine(unpacked / "usr/lib/lupaframe/lupaframe", "linux", arch)
 
 
 def rpm_package(archive, output, version, arch):
@@ -319,6 +373,7 @@ def arch_package(archive, output, version, arch):
         unpacked.mkdir()
         run("tar", "--zstd", "-xf", package, "-C", unpacked)
         smoke_host(unpacked / "usr/lib/lupaframe/lupa-host", "linux", arch, version)
+        verify_machine(unpacked / "usr/lib/lupaframe/lupaframe", "linux", arch)
 
 
 def macos(app, output, version, build):
@@ -380,18 +435,25 @@ def main():
     validate.add_argument("--tag")
     commands.add_parser("downloads")
 
-    browser = commands.add_parser("browser")
-    browser.add_argument("system", choices=("windows", "linux"))
-    browser.add_argument("arch", choices=ARCHITECTURES)
-    browser.add_argument("binary", type=Path)
-    browser.add_argument("wasm", type=Path)
-    browser.add_argument("output", type=Path)
+    desktop = commands.add_parser("desktop")
+    desktop.add_argument("system", choices=("windows", "linux"))
+    desktop.add_argument("arch", choices=ARCHITECTURES)
+    desktop.add_argument("binary", type=Path)
+    desktop.add_argument("app", type=Path)
+    desktop.add_argument("wasm", type=Path)
+    desktop.add_argument("output", type=Path)
 
     smoke = commands.add_parser("smoke")
     smoke.add_argument("system", choices=("windows", "linux"))
     smoke.add_argument("arch", choices=ARCHITECTURES)
     smoke.add_argument("binary", type=Path)
     smoke.add_argument("--version")
+
+    window = commands.add_parser("smoke-desktop")
+    window.add_argument("system", choices=("windows", "linux"))
+    window.add_argument("arch", choices=ARCHITECTURES)
+    window.add_argument("app", type=Path)
+    window.add_argument("--launcher", type=Path)
 
     apple = commands.add_parser("macos")
     apple.add_argument("app", type=Path)
@@ -403,6 +465,9 @@ def main():
     publish.add_argument("notes", type=Path)
 
     args = parser.parse_args()
+    if args.command == "smoke-desktop":
+        smoke_desktop(args.app, args.system, args.arch, args.launcher)
+        return
     if args.command == "smoke" and args.version:
         version = args.version
         release_parts(version)
@@ -415,9 +480,9 @@ def main():
         print(version)
     elif args.command == "downloads":
         print(download_table(version))
-    elif args.command == "browser":
+    elif args.command == "desktop":
         output = args.output.resolve()
-        archive = portable_browser(args.binary, args.wasm, output, args.system, args.arch, version)
+        archive = portable_desktop(args.binary, args.app, args.wasm, output, args.system, args.arch, version)
         if args.system == "linux":
             deb_package(archive, output, version, args.arch)
             rpm_package(archive, output, version, args.arch)

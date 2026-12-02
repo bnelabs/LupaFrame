@@ -2,6 +2,8 @@
 
 LupaFrame is a prototype for viewing MRI and explaining a reviewed finding in 3D. It includes practice cases for meningioma and vestibular schwannoma.
 
+**Find it together.**
+
 **Work in progress.** Use the bundled public cases for education and testing. Clinical review and the clinic pilot are pending.
 
 ## Download 0.1.0-alpha.2
@@ -15,7 +17,7 @@ LupaFrame is a prototype for viewing MRI and explaining a reviewed finding in 3D
 | Arch / Arch Linux ARM | [PKG](https://github.com/bnelabs/LupaFrame/releases/download/v0.1.0-alpha.2/lupaframe-bin-0.1.0alpha2-1-x86_64.pkg.tar.zst) | [PKG](https://github.com/bnelabs/LupaFrame/releases/download/v0.1.0-alpha.2/lupaframe-bin-0.1.0alpha2-1-aarch64.pkg.tar.zst) |
 | Linux portable | [TAR.GZ](https://github.com/bnelabs/LupaFrame/releases/download/v0.1.0-alpha.2/lupaframe-0.1.0-alpha.2-linux-x86_64.tar.gz) | [TAR.GZ](https://github.com/bnelabs/LupaFrame/releases/download/v0.1.0-alpha.2/lupaframe-0.1.0-alpha.2-linux-aarch64.tar.gz) |
 
-The Apple silicon download is a native app. Windows and Linux open a local browser viewer. [Install and verify](docs/releases.md) · [All releases](https://github.com/bnelabs/LupaFrame/releases)
+The Apple silicon download is a native app. The published alpha.2 packages for Windows and Linux open a local browser viewer. Standalone Windows and Linux builds are in development. [Install and verify](docs/releases.md) · [All releases](https://github.com/bnelabs/LupaFrame/releases)
 
 The macOS and Windows previews may show a publisher warning. macOS Developer ID signing and notarization are pending, and the Windows executable is unsigned. [First-launch steps](docs/releases.md#first-launch-warnings)
 

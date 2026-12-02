@@ -3,5 +3,6 @@ Type=Application
 Name=LupaFrame (WIP)
 Comment=View bundled MRI practice cases
 Exec=lupaframe
-Terminal=true
+Icon=lupaframe
+Terminal=false
 Categories=Graphics;Science;

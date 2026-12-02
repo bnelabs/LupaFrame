@@ -2,7 +2,7 @@
 
 LupaFrame is a work in progress. Use the bundled public practice cases to try the builds. Independent clinician review and the clinic pilot are pending.
 
-## Install
+## Install the published alpha.2
 
 Download files for the same version from [GitHub Releases](https://github.com/bnelabs/LupaFrame/releases). On Linux, `amd64` and `x86_64` mean the same architecture, as do `arm64` and `aarch64`.
 
@@ -19,7 +19,16 @@ See [First-launch warnings](#first-launch-warnings) if macOS or Windows asks you
 
 Keep the terminal open while using the browser viewer. If the browser does not open, use the local URL printed in the terminal. The default URL is `http://127.0.0.1:4380`. Use `Ctrl+C` to stop the viewer. For another port, append it to the command, for example `lupaframe 4381`.
 
-Windows and Linux packages include the browser viewer and both practice cases. The native consultation, case approval, PACS, and offline scan preparation workflows are in the macOS app. The separate ReMIND-017 and sub-olf01 packages are available for [source builds with those reference files](prototype-guide.md#procedure-library).
+Windows and Linux packages include the viewer and both practice cases. The native consultation, case approval, PACS, and offline scan preparation workflows are in the macOS app. The separate ReMIND-017 and sub-olf01 packages are available for [source builds with those reference files](prototype-guide.md#procedure-library).
+
+## Try a standalone Windows or Linux build
+
+The development packages for x86-64 and ARM64 open the bundled practice viewer in a LupaFrame window. Closing the window stops its local listener. Opening a dataset attribution link uses your default browser.
+
+- **Windows**. Extract the whole ZIP and open `LupaFrame.exe`. The app uses the Microsoft Edge WebView2 Runtime. [Install WebView2 if prompted](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)
+- **Linux**. Install the DEB, RPM or Arch package above and open **LupaFrame (WIP)** from the app menu. For the portable tar, extract it and run `./lupaframe`. The portable build requires glibc 2.39, GTK 3, WebKitGTK 4.1, and SVG icon support. Installed packages declare these dependencies. STL downloads go to your desktop's Downloads folder.
+
+The published alpha.2 download instructions are above. CI builds each development package from the commit shown on its workflow run.
 
 ## First-launch warnings
 
@@ -39,7 +48,7 @@ The app uses an ad hoc signature. Apple Developer ID signing and notarization ar
 
 The executable is unsigned. Microsoft Defender SmartScreen may show **Windows protected your PC**.
 
-1. Extract the whole ZIP to a folder and open `Launch LupaFrame.cmd` from that folder.
+1. Extract the whole ZIP. Open `Launch LupaFrame.cmd` for the published alpha.2 or `LupaFrame.exe` for a standalone build.
 2. If SmartScreen shows the publisher warning, select **More info**.
 3. Select **Run anyway** if the option is available and the ZIP matched the release checksum.
 
@@ -59,4 +68,4 @@ Compare each downloaded file with its corresponding entry in `SHA256SUMS.txt`. U
 
 1. Choose a fresh `0.Y.Z-alpha.N`, `0.Y.Z-beta.N`, or `0.Y.Z-rc.N` version. For another build of the same milestone, increment the prerelease number. Update the shared version in `Cargo.toml`, refresh `Cargo.lock`, and add a dated entry in `CHANGELOG.md`. Run `python3 tools/release.py downloads` for the README table. [Semantic Versioning](https://semver.org/)
 2. Merge the release changes. Run the **WIP prerelease** workflow on `main` with **Publish the prerelease** selected, or push a matching `v` tag. Running it with publication cleared builds the packages for inspection.
-3. The workflow checks package architectures and starts the packaged viewer on Windows and Linux. It checks the Ubuntu and Fedora installs, the Arch package contents, and the signed Apple silicon ZIP. GitHub publishes the version only after all package jobs pass. Check the release page for the files and checksums.
+3. The workflow checks package architectures, opens the Windows ZIP and Ubuntu app, and verifies the source MRI, STL download, and window shutdown. It also checks the Fedora installation, Arch package contents, and signed Apple silicon ZIP. A non-publishing run keeps the packages and checksum manifest in its workflow artifacts.

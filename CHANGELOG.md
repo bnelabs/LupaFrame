@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/). This project is in i
 
 ## [Unreleased]
 
+### Added
+
+- A standalone Windows and Linux app for the bundled MRI practice cases. Closing its window stops the local viewer.
+
 ## [0.1.0-alpha.2] - 2026-12-02
 
 ### Changed

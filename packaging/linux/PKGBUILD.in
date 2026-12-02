@@ -1,11 +1,11 @@
 pkgname=lupaframe-bin
 pkgver=@ARCH_VERSION@
 pkgrel=1
-pkgdesc='Work-in-progress MRI browser viewer'
+pkgdesc='Work-in-progress desktop MRI viewer'
 arch=(@ARCHITECTURES@)
 url='https://github.com/bnelabs/LupaFrame'
 license=('LicenseRef-LupaFrame-Education-1.0')
-depends=('glibc>=2.39' 'gcc-libs' 'xdg-utils')
+depends=('glibc>=2.39' 'gcc-libs' 'webkit2gtk-4.1' 'librsvg' 'xdg-utils')
 provides=('lupaframe')
 conflicts=('lupaframe')
 options=('!debug' '!strip')
@@ -14,7 +14,7 @@ options=('!debug' '!strip')
 package() {
     local payload="$srcdir/lupaframe-@VERSION@-linux-$CARCH"
     install -dm755 "$pkgdir/usr/lib/lupaframe"
-    cp -a "$payload/lupa-host" "$payload/web" "$pkgdir/usr/lib/lupaframe/"
+    cp -a "$payload/lupa-host" "$payload/lupaframe" "$payload/web" "$pkgdir/usr/lib/lupaframe/"
     cp -a "$payload/bin" "$payload/share" "$pkgdir/usr/"
     mv "$pkgdir/usr/share/licenses/lupaframe" "$pkgdir/usr/share/licenses/$pkgname"
     mv "$pkgdir/usr/share/doc/lupaframe" "$pkgdir/usr/share/doc/$pkgname"

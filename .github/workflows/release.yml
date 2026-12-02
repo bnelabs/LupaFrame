@@ -25,7 +25,7 @@ env:
 
 jobs:
   web:
-    name: Build and test the browser prototype
+    name: Build and test the embedded viewer
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -49,7 +49,7 @@ jobs:
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Run Rust tests
         run: cargo test --locked --workspace
-      - name: Build the browser assets
+      - name: Build the viewer assets
         run: |
           directory="$RUNNER_TEMP/wasm-bindgen"
           mkdir "$directory"
@@ -68,11 +68,11 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  package-browser:
-    name: '${{ matrix.name }} browser packages'
+  package-desktop:
+    name: '${{ matrix.name }} desktop packages'
     needs: web
     runs-on: '${{ matrix.runner }}'
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -109,7 +109,14 @@ jobs:
         with:
           name: browser-assets
           path: web/pkg/
-      - name: Build the native host
+      - name: Install Linux desktop and packaging dependencies
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev dbus-daemon xauth xvfb \
+            rpm pacman-package-manager makepkg fakeroot zstd libarchive-tools
+      - name: Build the standalone app and command-line host
         shell: bash
         run: |
           rustup toolchain install "$LUPA_RUST_VERSION" --profile minimal --target "$LUPA_TARGET"
@@ -118,22 +125,25 @@ jobs:
             export RUSTFLAGS="-C target-feature=+crt-static"
           fi
           cargo build --locked --release -p lupa-host --bin lupa-host --target "$LUPA_TARGET"
+          cargo build --locked --release -p lupa-desktop --features desktop --target "$LUPA_TARGET"
       - name: Package and smoke-test Windows ZIP
         if: matrix.system == 'windows'
         shell: pwsh
         run: |
-          python tools/release.py browser windows $env:LUPA_ARCH "target/$env:LUPA_TARGET/release/lupa-host.exe" web/pkg target/release-assets
+          $binary = "target/$env:LUPA_TARGET/release"
+          python tools/release.py desktop windows $env:LUPA_ARCH "$binary/lupa-host.exe" "$binary/lupaframe.exe" web/pkg target/release-assets
       - name: Build and check Linux packages
         if: matrix.system == 'linux'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            rpm pacman-package-manager makepkg fakeroot zstd libarchive-tools
-          python3 tools/release.py browser linux "$LUPA_ARCH" \
-            "target/$LUPA_TARGET/release/lupa-host" web/pkg target/release-assets
+          binary="target/$LUPA_TARGET/release"
+          python3 tools/release.py desktop linux "$LUPA_ARCH" \
+            "$binary/lupa-host" "$binary/lupaframe" web/pkg target/release-assets
           sudo apt-get install -y ./target/release-assets/*.deb
           lupaframe --version
           python3 tools/release.py smoke linux "$LUPA_ARCH" /usr/lib/lupaframe/lupa-host
+          xvfb-run -a -s '-screen 0 1366x900x24' dbus-run-session -- \
+            python3 tools/release.py smoke-desktop linux "$LUPA_ARCH" /usr/lib/lupaframe/lupaframe \
+              --launcher /usr/bin/lupaframe
       - name: Install and smoke-test RPM on Fedora
         if: matrix.system == 'linux'
         run: |
@@ -188,7 +198,7 @@ jobs:
 
   publish:
     name: Prepare GitHub prerelease
-    needs: [web, package-browser, package-macos]
+    needs: [web, package-desktop, package-macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -210,6 +220,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends pacman-package-manager makepkg
           python3 tools/release.py finalize target/release-assets target/release-notes.md
           (cd target/release-assets && sha256sum --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.ref_type != 'tag' && !inputs.publish
+        with:
+          name: release-verification
+          path: target/release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 3
       - name: Publish the prerelease
         if: >-
           github.ref_type == 'tag' ||
