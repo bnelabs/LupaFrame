@@ -13,6 +13,10 @@ Versions follow [Semantic Versioning](https://semver.org/). This project is in i
 - Shared appointment matching and contour review in both macOS viewers. Each approved finding links to its source slice in all three MRI planes.
 - Separate review and bookmarks for multiple findings, plus independent vertebral numbering review for single-level lumbar cases.
 
+### Changed
+
+- Native and browser STL export use craft-mesh. The facet geometry and millimetre scale stay the same.
+
 ### Fixed
 
 - A mismatched chart, missing or changed contour decision, or withdrawn approval holds native 3D and clears the previous finding.

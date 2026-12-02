@@ -142,6 +142,7 @@ def write_notices(destination):
     shutil.copy2(ROOT / "CHANGELOG.md", destination)
     shutil.copy2(ROOT / "docs/data-sources.md", destination)
     shutil.copy2(PACKAGING / "NOTICE.txt", destination)
+    shutil.copy2(PACKAGING / "craft-libs-MIT.txt", destination)
 
 
 def write_browser_files(stage, binary, wasm, system):
@@ -169,6 +170,7 @@ def write_browser_files(stage, binary, wasm, system):
         licenses = stage / "share/licenses/lupaframe"
         licenses.mkdir(parents=True)
         shutil.copy2(PACKAGING / "NOTICE.txt", licenses)
+        shutil.copy2(PACKAGING / "craft-libs-MIT.txt", licenses)
         shutil.copy2(ROOT / "web/fonts/OFL.txt", licenses)
 
 
