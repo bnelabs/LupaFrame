@@ -24,6 +24,7 @@ ARCHITECTURES = ("x86_64", "aarch64")
 ELF = {"x86_64": 0x3E, "aarch64": 0xB7}
 PE = {"x86_64": 0x8664, "aarch64": 0xAA64}
 PRERELEASE = re.compile(r"(0\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-(alpha|beta|rc)\.([1-9][0-9]*)\Z")
+REPOSITORY = "https://github.com/bnelabs/LupaFrame"
 WIP = "Work in progress. Use the bundled practice cases for engineering evaluation."
 
 
@@ -51,16 +52,57 @@ def upstream_version():
     return version
 
 
+def download_rows(version):
+    return (
+        ("macOS 14+ (Apple silicon)", "ZIP", None, f"lupaframe-{version}-macos-arm64.zip"),
+        ("Windows", "ZIP", *(f"{browser_name(version, 'windows', arch)}.zip" for arch in ARCHITECTURES)),
+        ("Ubuntu 24.04+", "DEB", *(f"lupaframe_{version}_{arch}.deb" for arch in ("amd64", "arm64"))),
+        ("Fedora", "RPM", *(f"lupaframe-{version}-1.{arch}.rpm" for arch in ARCHITECTURES)),
+        ("Arch / Arch Linux ARM", "PKG", *(f"lupaframe-bin-{arch_version(version)}-1-{arch}.pkg.tar.zst"
+                                          for arch in ARCHITECTURES)),
+        ("Linux portable", "TAR.GZ", *(f"{browser_name(version, 'linux', arch)}.tar.gz" for arch in ARCHITECTURES)),
+    )
+
+
+def download_url(version, filename):
+    return f"{REPOSITORY}/releases/download/v{version}/{filename}"
+
+
+def download_table(version):
+    lines = ["| Platform | x86-64 | ARM64 |", "| --- | --- | --- |"]
+    for platform, label, x86, arm in download_rows(version):
+        x86_link = f"[{label}]({download_url(version, x86)})" if x86 else "—"
+        lines.append(f"| {platform} | {x86_link} | [{label}]({download_url(version, arm)}) |")
+    return "\n".join(lines)
+
+
 def notes(version):
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     entry = re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}\n"
                       r"(.*?)(?=^## |\n\[[^\n]+\]: |\Z)", text, re.MULTILINE | re.DOTALL)
     if entry is None or not entry[1].strip():
         raise ValueError(f"Add a dated changelog entry for {version}.")
-    return (f"**{WIP}** Clinical review and the clinic pilot are pending.\n\n"
-            f"{entry[1].strip()}\n\n"
-            "See the [release guide](https://github.com/bnelabs/LupaFrame/blob/main/docs/releases.md) "
-            "for installation and platform differences.\n")
+
+    # alpha.1 is covered by the Education License on main.
+    source_ref = "main" if version == "0.1.0-alpha.1" else f"v{version}"
+    release_source = f"{REPOSITORY}/blob/{source_ref}"
+    checksums = download_url(version, "SHA256SUMS.txt")
+    arch_recipe = download_url(version, f"lupaframe-{version}-aur-recipe.tar.gz")
+    return (
+        f"**{WIP}**\n\n"
+        f"## Downloads\n\n{download_table(version)}\n\n"
+        f"[Install guide]({release_source}/docs/releases.md) · "
+        f"[SHA-256 checksums]({checksums}) · [AUR recipe]({arch_recipe})\n\n"
+        "## Try a practice case\n\n"
+        "- **Mac** · Open LupaFrame and choose **Inspect MRI** on either bundled procedure. "
+        "Use the axial, coronal, or sagittal view to locate the finding.\n"
+        "- **Windows and Linux** · Open the local viewer, pick a case, turn the 3D model, "
+        "and move through the MRI slices.\n\n"
+        f"[Watch the bundled meningioma preview]({release_source}/native/assets/meningioma-resection.mp4)\n\n"
+        f"## Changes in {version}\n\n{entry[1].strip()}\n\n"
+        "Free for education. Commercial use requires a separate paid agreement. "
+        f"[Education License]({release_source}/LICENSE)\n"
+    )
 
 
 def digest(file):
@@ -141,6 +183,7 @@ def write_notices(destination):
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "CHANGELOG.md", destination)
     shutil.copy2(ROOT / "docs/data-sources.md", destination)
+    shutil.copy2(ROOT / "LICENSE", destination)
     shutil.copy2(PACKAGING / "NOTICE.txt", destination)
     shutil.copy2(PACKAGING / "craft-libs-MIT.txt", destination)
 
@@ -169,6 +212,7 @@ def write_browser_files(stage, binary, wasm, system):
         shutil.copy2(LINUX / "lupaframe.desktop", stage / "share/applications")
         licenses = stage / "share/licenses/lupaframe"
         licenses.mkdir(parents=True)
+        shutil.copy2(ROOT / "LICENSE", licenses)
         shutil.copy2(PACKAGING / "NOTICE.txt", licenses)
         shutil.copy2(PACKAGING / "craft-libs-MIT.txt", licenses)
         shutil.copy2(ROOT / "web/fonts/OFL.txt", licenses)
@@ -305,17 +349,8 @@ def macos(app, output, version, build):
 
 
 def finalize(version, assets, notes_path):
-    expected = {f"lupaframe-{version}-macos-arm64.zip"}
-    archives = {}
-    for arch, deb_arch in (("x86_64", "amd64"), ("aarch64", "arm64")):
-        name = f"{browser_name(version, 'linux', arch)}.tar.gz"
-        archives[arch] = assets / name
-        expected.update((
-            name, f"{browser_name(version, 'windows', arch)}.zip",
-            f"lupaframe_{version}_{deb_arch}.deb",
-            f"lupaframe-{version}-1.{arch}.rpm",
-            f"lupaframe-bin-{arch_version(version)}-1-{arch}.pkg.tar.zst",
-        ))
+    expected = {file for _, _, *files in download_rows(version) for file in files if file}
+    archives = {arch: assets / f"{browser_name(version, 'linux', arch)}.tar.gz" for arch in ARCHITECTURES}
     observed = {file.name for file in assets.iterdir() if file.is_file() and file.stat().st_size}
     if observed != expected:
         raise ValueError(f"Unexpected release asset set. Missing {expected - observed}. Extra {observed - expected}.")
@@ -340,6 +375,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate")
     validate.add_argument("--tag")
+    commands.add_parser("downloads")
 
     browser = commands.add_parser("browser")
     browser.add_argument("system", choices=("windows", "linux"))
@@ -374,6 +410,8 @@ def main():
         if args.tag and args.tag != f"v{version}":
             parser.error(f"Tag {args.tag} does not match workspace version v{version}.")
         print(version)
+    elif args.command == "downloads":
+        print(download_table(version))
     elif args.command == "browser":
         output = args.output.resolve()
         archive = portable_browser(args.binary, args.wasm, output, args.system, args.arch, version)

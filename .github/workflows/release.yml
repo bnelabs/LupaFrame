@@ -231,5 +231,5 @@ jobs:
           fi
           gh release create "$tag" target/release-assets/* "${source[@]}" \
             --prerelease --latest=false \
-            --title "LupaFrame $LUPA_VERSION (work in progress)" \
+            --title "LupaFrame $LUPA_VERSION" \
             --notes-file target/release-notes.md

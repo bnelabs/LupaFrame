@@ -4,7 +4,7 @@ pkgrel=1
 pkgdesc='Work-in-progress MRI browser viewer'
 arch=(@ARCHITECTURES@)
 url='https://github.com/bnelabs/LupaFrame'
-license=('LicenseRef-LupaFrame')
+license=('LicenseRef-LupaFrame-Education-1.0')
 depends=('glibc>=2.39' 'gcc-libs' 'xdg-utils')
 provides=('lupaframe')
 conflicts=('lupaframe')

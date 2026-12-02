@@ -3,6 +3,7 @@ name = "lupa-host"
 default-run = "lupa-host"
 edition.workspace = true
 version.workspace = true
+license-file.workspace = true
 
 [[bin]]
 name = "lupa-prepare-cervical-atlas"

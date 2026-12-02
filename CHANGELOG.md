@@ -4,6 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org/). This project is in i
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-02
+
+### Changed
+
+- Ship the LupaFrame Education License with each package. Educational use is free and commercial use requires a paid agreement.
+- Put direct downloads for Apple silicon, Windows, Ubuntu, Fedora, and Arch at the top of every release.
+
 ## [0.1.0-alpha.1] - 2026-12-02
 
 ### Added
@@ -23,5 +30,6 @@ Versions follow [Semantic Versioning](https://semver.org/). This project is in i
 - A contour tied to contrast T1 stays with that series when the same study's T2 is opened.
 - Swapped or missing targets and uncertain vertebral numbering hold the affected native view.
 
-[Unreleased]: https://github.com/bnelabs/LupaFrame/compare/v0.1.0-alpha.1...main
+[Unreleased]: https://github.com/bnelabs/LupaFrame/compare/v0.1.0-alpha.2...main
+[0.1.0-alpha.2]: https://github.com/bnelabs/LupaFrame/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/bnelabs/LupaFrame/releases/tag/v0.1.0-alpha.1

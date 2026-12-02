@@ -3,7 +3,8 @@ members = ["crates/case", "crates/render", "crates/viewer", "crates/host", "crat
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
+license-file = "LICENSE"
 edition = "2024"
 
 [workspace.dependencies]

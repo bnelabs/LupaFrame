@@ -6,7 +6,7 @@ Name:           lupaframe
 Version:        %{lf_version}
 Release:        1
 Summary:        Work-in-progress MRI browser viewer
-License:        LicenseRef-LupaFrame
+License:        LicenseRef-LupaFrame-Education-1.0
 URL:            https://github.com/bnelabs/LupaFrame
 Source0:        %{lf_archive}
 Requires:       glibc >= 2.39
