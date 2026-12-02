@@ -44,7 +44,8 @@ add_custom_command(OUTPUT "${studio}/studio_ibl.ktx"
     DEPENDS lupa_studio_light VERBATIM)
 add_custom_target(lupa_materials DEPENDS ${compiled_materials} "${studio}/studio_ibl.ktx")
 add_executable(LupaFrame MACOSX_BUNDLE MacMain.mm AnatomyView.cpp CaseData.cpp Walkthrough.cpp Reference.cpp
-    BodyAtlas.cpp PhotoAtlas.cpp Portrait.cpp Benchmark.cpp ProcedureScene.cpp ProcedureWindow.mm ProcedureLibrary.mm)
+    BodyAtlas.cpp PhotoAtlas.cpp Portrait.cpp Benchmark.cpp ProcedureScene.cpp ProcedureWindow.mm ProcedureLibrary.mm
+    ContourReview.mm)
 add_dependencies(LupaFrame lupa_materials)
 target_include_directories(LupaFrame SYSTEM PRIVATE "${FILAMENT_ROOT}/include")
 target_compile_options(LupaFrame PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)

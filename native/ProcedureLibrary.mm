@@ -3,6 +3,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 
 #include "CaseData.h"
+#include "ContourReview.h"
 #include "Walkthrough.h"
 
 #include <algorithm>
@@ -466,6 +467,13 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     NSButton* _outline;
     NSButton* _focusButton;
     NSButton* _showAnatomy;
+    NSButton* _approveContour;
+    NSButton* _rejectContour;
+    NSTextField* _contourReviewer;
+    NSTextField* _contourReviewStatus;
+    NSString* _contourFingerprint;
+    NSDictionary* _contourReview;
+    NSMutableSet<NSString*>* _unsavedRejections;
     NSButton* _compareFollowup;
     NSTextField* _preoperativeLabel;
     NSTextField* _followupLabel;
@@ -1764,7 +1772,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     NSURL* followupURL = !preview && !_localScanTitle && _loadedCase ?
         referenceAsset(_loadedCase, @"followup", @"lfmri.gz") : nil;
     auto* title = label(caseTitle, 23, ink(), NSFontWeightSemibold);
-    title.frame = NSMakeRect(22, height - 48, width - (preview ? 44 : (followupURL ? 345 : 182)), 31);
+    title.frame = NSMakeRect(22, height - 48, width - (preview ? 44 : (followupURL ? 552 : 396)), 31);
     title.lineBreakMode = NSLineBreakByTruncatingTail;
     [self addScanControlsTo:content compact:NO];
     auto* close = [NSButton buttonWithTitle:@"Done" target:self action:@selector(closeMRI:)];
@@ -1797,7 +1805,8 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     NSURL* sourceURL = notes.sourceUrl.len ? [NSURL URLWithString:nsString(notes.sourceUrl)] : nil;
     paragraph(attribution, nsString(notes.collection), 12, NSFontWeightMedium, accent(), 0,
               sourceURL);
-    auto* source = [[NSTextView alloc] initWithFrame:NSMakeRect(21, height - 72, width - 43, 21)];
+    auto* source = [[NSTextView alloc] initWithFrame:NSMakeRect(21, height - 72, width - 566, 21)];
+    source.toolTip = nsString(notes.preparation);
     source.editable = NO;
     source.selectable = YES;
     source.drawsBackground = NO;
@@ -1808,9 +1817,32 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 
     _showAnatomy = [NSButton buttonWithTitle:@"Show 3D" target:self action:@selector(toggleAnatomy:)];
     _showAnatomy.frame = NSMakeRect(width - 150, height - 48, 128, 29);
+    _approveContour = [NSButton buttonWithTitle:@"Approve" target:self action:@selector(recordContourDecision:)];
+    _approveContour.accessibilityLabel = @"Approve contour";
+    _approveContour.frame = NSMakeRect(width - 259, height - 48, 101, 29);
+    _rejectContour = [NSButton buttonWithTitle:@"Reject" target:self action:@selector(recordContourDecision:)];
+    _rejectContour.accessibilityLabel = @"Reject contour";
+    _rejectContour.frame = NSMakeRect(width - 359, height - 48, 92, 29);
+
+    _contourFingerprint = contourReviewFingerprint(*_scan);
+    _contourReview = [_unsavedRejections containsObject:_contourFingerprint] ? nil : loadContourReview(_contourFingerprint);
+    _contourReviewStatus = label(@"", 12, muted(), NSFontWeightMedium);
+    _contourReviewStatus.frame = NSMakeRect(width - 539, height - 72, 283, 21);
+    _contourReviewStatus.alignment = NSTextAlignmentRight;
+    _contourReviewStatus.lineBreakMode = NSLineBreakByTruncatingTail;
+    auto* reviewerLabel = label(@"Reviewer", 12, muted());
+    reviewerLabel.frame = NSMakeRect(width - 246, height - 72, 53, 21);
+    _contourReviewer = [NSTextField textFieldWithString:_contourReview[@"reviewer"] ?: @""];
+    _contourReviewer.placeholderString = @"Full name";
+    _contourReviewer.accessibilityLabel = @"Contour reviewer";
+    _contourReviewer.frame = NSMakeRect(width - 188, height - 73, 166, 22);
+    if ([_contourReview[@"decision"] isEqual:@"rejected"] || [_unsavedRejections containsObject:_contourFingerprint])
+        _outline.state = NSControlStateValueOff;
+    [self updateContourReviewControls];
+
     if (followupURL) {
         _compareFollowup = [NSButton buttonWithTitle:@"Compare follow-up" target:self action:@selector(toggleFollowup:)];
-        _compareFollowup.frame = NSMakeRect(width - 312, height - 48, 150, 29);
+        _compareFollowup.frame = NSMakeRect(width - 521, height - 48, 150, 29);
         _compareFollowup.toolTip = @"Compare registered MRI at the same slice position";
         [content addSubview:_compareFollowup];
     }
@@ -1831,14 +1863,75 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         review.frame = NSMakeRect(width - 265, 15, 145, 30);
         [content addSubview:review];
     }
-    for (NSView* view in @[source, info, _showAnatomy])
+    for (NSView* view in @[source, info, _showAnatomy, _approveContour, _rejectContour,
+                           _contourReviewStatus, reviewerLabel, _contourReviewer])
         [content addSubview:view];
     [self changePlane:nil];
     [_window beginSheet:_sheet completionHandler:nil];
 }
 
+- (BOOL)contourIsApproved {
+    return [_contourReview[@"decision"] isEqual:@"approved"];
+}
+
+- (void)updateContourReviewControls {
+    const BOOL approved = [self contourIsApproved];
+    const BOOL rejected = [_contourReview[@"decision"] isEqual:@"rejected"];
+    if (approved || rejected) {
+        _contourReviewStatus.stringValue = [NSString stringWithFormat:@"%@ by %@",
+            approved ? @"Contour approved" : @"Contour rejected", _contourReview[@"reviewer"]];
+    } else {
+        _contourReviewStatus.stringValue = @"Check the contour in all three MRI planes";
+    }
+    _contourReviewStatus.toolTip = _contourReviewStatus.stringValue;
+    _approveContour.enabled = !approved;
+    _rejectContour.enabled = !rejected;
+    _showAnatomy.enabled = approved && ![_showAnatomy.title isEqual:@"3D unavailable"];
+    _showAnatomy.toolTip = approved ? nil : @"Approve the contour to show 3D";
+}
+
+- (void)recordContourDecision:(NSButton*)sender {
+    if (!_scan || !_contourFingerprint || !_sheet) return;
+    const bool approve = sender == _approveContour;
+    NSString* entered = _contourReviewer.currentEditor.string ?: _contourReviewer.stringValue;
+    NSString* reviewer = [entered
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!reviewer.length) {
+        _contourReviewStatus.stringValue = @"Enter the reviewer name";
+        [_sheet makeFirstResponder:_contourReviewer];
+        return;
+    }
+    if (approve && _outline.state != NSControlStateValueOn) {
+        _outline.state = NSControlStateValueOn;
+        [self updateSlice:nil];
+        _contourReviewStatus.stringValue = @"Check all three planes, then approve";
+        return;
+    }
+    if (!approve) {
+        if (_anatomyPanel) [self toggleAnatomy:nil];
+        _contourReview = nil;
+        if (!_unsavedRejections) _unsavedRejections = [NSMutableSet new];
+        [_unsavedRejections addObject:_contourFingerprint];
+        _outline.state = NSControlStateValueOff;
+        [self updateSlice:nil];
+    }
+
+    NSError* error = nil;
+    NSDictionary* record = saveContourReview(_contourFingerprint, approve, reviewer, _scan->notes(), &error);
+    if (record) {
+        _contourReview = record;
+        [_unsavedRejections removeObject:_contourFingerprint];
+    }
+    [self updateContourReviewControls];
+    if (!record) {
+        _contourReviewStatus.stringValue = @"Could not save the contour review";
+        _contourReviewStatus.toolTip = error.localizedDescription;
+    }
+}
+
 - (void)toggleAnatomy:(id)sender {
     (void)sender;
+    if (!_anatomyPanel && ![self contourIsApproved]) return;
     if (_followupSlice) [self closeFollowupComparison];
     auto* content = _sheet.contentView;
     const CGFloat width = NSWidth(content.bounds);
@@ -2089,6 +2182,12 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _followup.reset();
     [self closeAnatomy];
     _showAnatomy = nil;
+    _approveContour = nil;
+    _rejectContour = nil;
+    _contourReviewer = nil;
+    _contourReviewStatus = nil;
+    _contourFingerprint = nil;
+    _contourReview = nil;
     [_window endSheet:_sheet returnCode:response];
     _sheet = nil;
     [self clearScanControls];
