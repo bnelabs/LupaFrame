@@ -17,6 +17,8 @@ LupaFrame is a prototype for viewing MRI and explaining a reviewed finding in 3D
 
 The Apple silicon download is a native app. Windows and Linux open a local browser viewer. [Install and verify](docs/releases.md) · [All releases](https://github.com/bnelabs/LupaFrame/releases)
 
+The macOS and Windows previews may show a publisher warning. macOS Developer ID signing and notarization are pending, and the Windows executable is unsigned. [First-launch steps](docs/releases.md#first-launch-warnings)
+
 ## License
 
 Educational use is free. Commercial use requires a separate paid agreement. Bundled datasets and dependencies have their own terms. [License](LICENSE) · [Commercial licensing inquiries](https://github.com/bnelabs/LupaFrame/issues/new?title=Commercial%20licensing)
