@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
+    process::Command,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -361,16 +362,65 @@ async fn start(
     Ok(Json(json!({ "file": upload.name })))
 }
 
+fn web_root() -> std::io::Result<PathBuf> {
+    let executable = std::env::current_exe()?;
+    if let Some(directory) = executable.parent() {
+        let bundled = directory.join("web");
+        if bundled.join("index.html").is_file() {
+            return Ok(bundled);
+        }
+    }
+    let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    if development.join("index.html").is_file() {
+        return Ok(development);
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        "The web assets are missing. Keep the web folder next to this executable.",
+    ))
+}
+
+fn launch_browser(url: &str) -> std::io::Result<()> {
+    let mut command = if cfg!(windows) {
+        let mut command = Command::new("rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    } else if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else {
+        Command::new("xdg-open")
+    };
+    let mut child = command.arg(url).spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let port = std::env::args()
-        .nth(1)
-        .map(|s| s.parse())
-        .transpose()?
-        .unwrap_or(4380);
+    let mut port = None;
+    let mut open = false;
+    for argument in std::env::args().skip(1) {
+        match argument.as_str() {
+            "--open" => open = true,
+            "--no-open" => open = false,
+            "--version" => {
+                println!("LupaFrame {} (work in progress)", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            "--help" | "-h" => {
+                println!("Usage: lupa-host [--open | --no-open] [PORT]");
+                return Ok(());
+            }
+            _ if port.is_none() => port = Some(argument.parse::<u16>()?),
+            _ => return Err("Use lupa-host --help for available arguments.".into()),
+        }
+    }
+    let port = port.unwrap_or(4380);
+    let web = web_root()?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     let address: SocketAddr = listener.local_addr()?;
-    let web = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web");
     let app = Router::new()
         .route("/api/printer/check", post(check))
         .route(
@@ -383,7 +433,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             port: address.port(),
             tickets: Arc::default(),
         });
-    println!("LupaFrame is running at http://{address}");
+    let url = format!("http://{address}");
+    println!("LupaFrame is running at {url}");
+    if open && let Err(error) = launch_browser(&url) {
+        eprintln!("Could not open the browser ({error}). Open {url} manually.");
+    }
     axum::serve(listener, app).await?;
     Ok(())
 }

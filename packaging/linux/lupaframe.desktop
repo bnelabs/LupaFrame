@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=LupaFrame (WIP)
+Comment=View bundled MRI practice cases
+Exec=lupaframe
+Terminal=true
+Categories=Graphics;Science;
