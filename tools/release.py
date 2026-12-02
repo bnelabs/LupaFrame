@@ -181,6 +181,7 @@ def smoke_host(binary, system, arch, version):
 
 def smoke_desktop(binary, system, arch, launcher=None):
     verify_machine(binary, system, arch)
+    verify_workbench(binary.resolve().parent / "workbench")
     for mri_only in (False, True):
         check_desktop_window(launcher or binary, system, arch, mri_only)
 
@@ -204,11 +205,13 @@ def check_desktop_window(app_binary, system, arch, mri_only):
                              f"{evidence}\n{log.read_text(errors='replace')}")
         expected = {
             "initialCase": "Meningioma consultation",
+            "workbenchTitle": "LupaFrame workbench",
             "case": "VS-SEG-101 · CC BY 4.0",
             "source": "https://doi.org/10.7937/TCIA.9YTJ-5Q73",
             "sourceVisible": True,
             "sourceHeldDuringSwitch": True,
             "sourceFocused": True,
+            "reviewWorkflow": True,
             "before": "Axial slice 26 of 105 · RAS 24.2, 16.5, -28.6 mm",
             "after": "Axial slice 27 of 105 · RAS 24.2, 16.5, -27.1 mm",
             "returned": "Axial slice 26 of 105 · RAS 24.2, 16.5, -28.6 mm",
@@ -259,18 +262,22 @@ def write_notices(destination):
     shutil.copy2(PACKAGING / "craft-libs-MIT.txt", destination)
 
 
-def write_desktop_files(stage, binary, desktop, wasm, system):
+def verify_workbench(workbench):
+    required = ("index.html", "app.css", "cases.json", "pkg/lupa_workbench.js",
+                "case/volume.gz", "case/schwannoma/volume.gz")
+    for relative in required:
+        if not (workbench / relative).is_file():
+            raise ValueError(f"The standalone workbench is missing {relative}.")
+    with (workbench / "pkg/lupa_workbench_bg.wasm").open("rb") as module:
+        if module.read(4) != b"\0asm":
+            raise ValueError("The standalone workbench module is invalid.")
+
+
+def write_desktop_files(stage, desktop, workbench, system):
     stage.mkdir()
-    shutil.copy2(binary, stage)
     executable = stage / ("LupaFrame.exe" if system == "windows" else "lupaframe")
     shutil.copy2(desktop, executable)
-    web = stage / "web"
-    web.mkdir()
-    for name in ("index.html", "app.css", "cases.json"):
-        shutil.copy2(ROOT / "web" / name, web)
-    for name in ("atlas", "case", "fonts"):
-        shutil.copytree(ROOT / "web" / name, web / name)
-    shutil.copytree(wasm, web / "pkg")
+    shutil.copytree(workbench, stage / "workbench")
     if system == "windows":
         write_notices(stage)
         (stage / "Launch LupaFrame.cmd").write_bytes(
@@ -294,13 +301,14 @@ def write_desktop_files(stage, binary, desktop, wasm, system):
         shutil.copy2(ROOT / "web/fonts/OFL.txt", licenses)
 
 
-def portable_desktop(binary, desktop, wasm, output, system, arch, version):
+def portable_desktop(desktop, workbench, output, system, arch, version):
     name = browser_name(version, system, arch)
     output.mkdir(parents=True, exist_ok=True)
+    verify_workbench(workbench)
     with tempfile.TemporaryDirectory(prefix="lupa-package-") as scratch:
         scratch = Path(scratch)
         stage = scratch / name
-        write_desktop_files(stage, binary, desktop, wasm, system)
+        write_desktop_files(stage, desktop, workbench, system)
         if system == "windows":
             archive = Path(shutil.make_archive(str(output / name), "zip", scratch, name))
             unpacked = scratch / "unpacked"
@@ -314,11 +322,11 @@ def portable_desktop(binary, desktop, wasm, output, system, arch, version):
             unpacked.mkdir()
             run("tar", "-xzf", archive, "-C", unpacked)
         staged = unpacked / name
-        smoke_host(staged / binary.name, system, arch, version)
         if system == "windows":
             smoke_desktop(staged / "LupaFrame.exe", system, arch)
         else:
             verify_machine(staged / "lupaframe", system, arch)
+            verify_workbench(staged / "workbench")
     return archive
 
 
@@ -350,8 +358,8 @@ def deb_package(archive, output, version, arch):
         run("dpkg-deb", "--root-owner-group", "--build", root, package)
         unpacked = Path(scratch) / "unpacked"
         run("dpkg-deb", "--extract", package, unpacked)
-        smoke_host(unpacked / "usr/lib/lupaframe/lupa-host", "linux", arch, version)
         verify_machine(unpacked / "usr/lib/lupaframe/lupaframe", "linux", arch)
+        verify_workbench(unpacked / "usr/lib/lupaframe/workbench")
 
 
 def rpm_package(archive, output, version, arch):
@@ -397,8 +405,8 @@ def arch_package(archive, output, version, arch):
         unpacked = work / "unpacked"
         unpacked.mkdir()
         run("tar", "--zstd", "-xf", package, "-C", unpacked)
-        smoke_host(unpacked / "usr/lib/lupaframe/lupa-host", "linux", arch, version)
         verify_machine(unpacked / "usr/lib/lupaframe/lupaframe", "linux", arch)
+        verify_workbench(unpacked / "usr/lib/lupaframe/workbench")
 
 
 def macos(app, output, version, build):
@@ -463,9 +471,8 @@ def main():
     desktop = commands.add_parser("desktop")
     desktop.add_argument("system", choices=("windows", "linux"))
     desktop.add_argument("arch", choices=ARCHITECTURES)
-    desktop.add_argument("binary", type=Path)
     desktop.add_argument("app", type=Path)
-    desktop.add_argument("wasm", type=Path)
+    desktop.add_argument("workbench", type=Path)
     desktop.add_argument("output", type=Path)
 
     smoke = commands.add_parser("smoke")
@@ -507,7 +514,7 @@ def main():
         print(download_table(version))
     elif args.command == "desktop":
         output = args.output.resolve()
-        archive = portable_desktop(args.binary, args.app, args.wasm, output, args.system, args.arch, version)
+        archive = portable_desktop(args.app, args.workbench, output, args.system, args.arch, version)
         if args.system == "linux":
             deb_package(archive, output, version, args.arch)
             rpm_package(archive, output, version, args.arch)

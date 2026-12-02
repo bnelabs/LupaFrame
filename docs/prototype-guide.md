@@ -133,6 +133,14 @@ The packager stages a copy, puts the native scan runtime in the app's executable
 
 The `lupa-prepare` command also has `nrrd`, `rtstruct`, and `import-dicom-seg` modes. Run `lupa-prepare --help` for the arguments. The DICOM import paths use a classic single-frame MRI series. Binary SEG import requires patient-coordinate frame geometry. For other scanner series, use 3D Slicer or dcm2niix to prepare the aligned image and label first. The preparation command calls Python with NumPy, SciPy, nibabel, scikit-image, pydicom and pixel decoders for DICOM, and pynrrd for NRRD. Set `LUPAFRAME_PREP_PYTHON` if your environment uses a different Python executable.
 
+### Match a practice appointment on Windows and Linux
+
+In the standalone workbench, select a bundled case or open a prepared `.lfcase` from **Clinician details**. Expand **Practice chart** for the bundled case's rehearsal identifiers. The Hwang chart uses a simulated date and series ID because its public package lacks those fields. An imported case requires `clinic_case_id`, `mri_date` and `series_uid` in its provenance. Enter the case ID, date and source series from the chart. A mismatch holds both MRI and 3D.
+
+Choose **Review contour** after the match. Inspect the visible outline in each MRI plane. **Review bookmark** restores the contour's saved slice in the selected plane. Enter the reviewer and reviewed side, then approve. **Finding → Scan** restores the same slice and RAS position. If the renderer is unavailable, the same action works in the source MRI. Rejecting the contour clears the outline, holds 3D and keeps the matched MRI available.
+
+Match the appointment again on every open. The app keeps each decision in the local app data folder and associates it with the exact prepared MRI, mask, mesh and metadata. Changes to any of those components start a fresh review. **Clinician details** shows the source series ID and full revision. Use the Mac app for raw DICOM or PACS intake and for multi-target and lumbar numbering rehearsal. [Outside MRI intake rehearsal](clinic-intake-rehearsal.md)
+
 ### Review a case with multiple targets
 
 Prepare a separate contour file for each target on the same source MRI. Use the same prepared RAS grid and MRI display volume for each file. Compare the full MRI against an independently reviewed target list before assembling the case. Record the clinic case ID, the source case ID, the original MRI’s SHA-256, the list reviewer’s name, and every expected target. Each target needs a stable ID, the exact `finding_label` used in preparation, and a bookmark in RAS millimetres inside its contour.

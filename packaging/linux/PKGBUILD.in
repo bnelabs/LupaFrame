@@ -14,7 +14,7 @@ options=('!debug' '!strip')
 package() {
     local payload="$srcdir/lupaframe-@VERSION@-linux-$CARCH"
     install -dm755 "$pkgdir/usr/lib/lupaframe"
-    cp -a "$payload/lupa-host" "$payload/lupaframe" "$payload/web" "$pkgdir/usr/lib/lupaframe/"
+    cp -a "$payload/lupaframe" "$payload/workbench" "$pkgdir/usr/lib/lupaframe/"
     cp -a "$payload/bin" "$payload/share" "$pkgdir/usr/"
     mv "$pkgdir/usr/share/licenses/lupaframe" "$pkgdir/usr/share/licenses/$pkgname"
     mv "$pkgdir/usr/share/doc/lupaframe" "$pkgdir/usr/share/doc/$pkgname"

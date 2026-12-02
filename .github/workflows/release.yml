@@ -24,8 +24,8 @@ env:
   CARGO_BUILD_JOBS: '2'
 
 jobs:
-  web:
-    name: Build and test the embedded viewer
+  workbench:
+    name: Build and test the standalone workbench
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -47,9 +47,9 @@ jobs:
             version=$(python3 tools/release.py validate)
           fi
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-      - name: Run Rust tests
-        run: cargo test --locked --workspace
-      - name: Build the viewer assets
+      - name: Run case and desktop review tests
+        run: cargo test --locked -p lupa-case -p lupa-desktop-review
+      - name: Build bundled workbench assets
         run: |
           directory="$RUNNER_TEMP/wasm-bindgen"
           mkdir "$directory"
@@ -60,17 +60,17 @@ jobs:
           printf '%s  %s\n' 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f \
             "$directory/$archive" | sha256sum --check
           tar -xzf "$directory/$archive" -C "$directory" --strip-components=1
-          PATH="$directory:$PATH" sh tools/build-web.sh
+          PATH="$directory:$PATH" sh tools/build-workbench.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: browser-assets
-          path: web/pkg/
+          name: standalone-workbench-assets
+          path: target/workbench/
           if-no-files-found: error
           retention-days: 3
 
   package-desktop:
     name: '${{ matrix.name }} desktop packages'
-    needs: web
+    needs: workbench
     runs-on: '${{ matrix.runner }}'
     timeout-minutes: 35
     strategy:
@@ -100,15 +100,15 @@ jobs:
     env:
       LUPA_TARGET: '${{ matrix.target }}'
       LUPA_ARCH: '${{ matrix.arch }}'
-      LUPA_VERSION: '${{ needs.web.outputs.version }}'
+      LUPA_VERSION: '${{ needs.workbench.outputs.version }}'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: browser-assets
-          path: web/pkg/
+          name: standalone-workbench-assets
+          path: target/workbench/
       - name: Install Linux desktop and packaging dependencies
         if: matrix.system == 'linux'
         run: |
@@ -116,7 +116,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev dbus-daemon xauth xvfb \
             rpm pacman-package-manager makepkg fakeroot zstd libarchive-tools
-      - name: Build the standalone app and command-line host
+      - name: Build and test the standalone app
         shell: bash
         run: |
           rustup toolchain install "$LUPA_RUST_VERSION" --profile minimal --target "$LUPA_TARGET"
@@ -124,23 +124,22 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             export RUSTFLAGS="-C target-feature=+crt-static"
           fi
-          cargo build --locked --release -p lupa-host --bin lupa-host --target "$LUPA_TARGET"
           cargo build --locked --release -p lupa-desktop --features desktop --target "$LUPA_TARGET"
+          cargo test --locked --release -p lupa-desktop --features desktop --lib --target "$LUPA_TARGET"
       - name: Package and smoke-test Windows ZIP
         if: matrix.system == 'windows'
         shell: pwsh
         run: |
           $binary = "target/$env:LUPA_TARGET/release"
-          python tools/release.py desktop windows $env:LUPA_ARCH "$binary/lupa-host.exe" "$binary/lupaframe.exe" web/pkg target/release-assets
+          python tools/release.py desktop windows $env:LUPA_ARCH "$binary/lupaframe.exe" target/workbench target/release-assets
       - name: Build and check Linux packages
         if: matrix.system == 'linux'
         run: |
           binary="target/$LUPA_TARGET/release"
           python3 tools/release.py desktop linux "$LUPA_ARCH" \
-            "$binary/lupa-host" "$binary/lupaframe" web/pkg target/release-assets
+            "$binary/lupaframe" target/workbench target/release-assets
           sudo apt-get install -y ./target/release-assets/*.deb
           lupaframe --version
-          python3 tools/release.py smoke linux "$LUPA_ARCH" /usr/lib/lupaframe/lupa-host
           xvfb-run -a -s '-screen 0 1366x900x24' dbus-run-session -- \
             python3 tools/release.py smoke-desktop linux "$LUPA_ARCH" /usr/lib/lupaframe/lupaframe \
               --launcher /usr/bin/lupaframe
@@ -149,13 +148,12 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD/target/release-assets:/packages:ro" \
-            -v "$PWD/tools/release.py:/verify.py:ro" \
             registry.fedoraproject.org/fedora:44 \
             bash -euc '
-              dnf -y -q install --setopt=install_weak_deps=False python3 /packages/*.rpm
-              lupaframe --version
-              python3 /verify.py smoke linux "$1" /usr/lib/lupaframe/lupa-host --version "$2"
-            ' verify "$LUPA_ARCH" "$LUPA_VERSION"
+              dnf -y -q install --setopt=install_weak_deps=False /packages/*.rpm
+              test "$(lupaframe --version)" = "LupaFrame $1 (work in progress)"
+              test -s /usr/lib/lupaframe/workbench/pkg/lupa_workbench_bg.wasm
+            ' verify "$LUPA_VERSION"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-${{ matrix.system }}-${{ matrix.arch }}
@@ -198,13 +196,13 @@ jobs:
 
   publish:
     name: Prepare GitHub prerelease
-    needs: [web, package-desktop, package-macos]
+    needs: [workbench, package-desktop, package-macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
     env:
-      LUPA_VERSION: '${{ needs.web.outputs.version }}'
+      LUPA_VERSION: '${{ needs.workbench.outputs.version }}'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

@@ -403,6 +403,11 @@ impl Viewer {
         format!("http://{}", self.address)
     }
 
+    pub fn with_local_routes(mut self, routes: impl FnOnce(SocketAddr) -> Router) -> Self {
+        self.app = self.app.merge(routes(self.address));
+        self
+    }
+
     pub async fn serve(self) -> std::io::Result<()> {
         axum::serve(self.listener, self.app).await
     }

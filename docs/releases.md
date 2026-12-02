@@ -23,12 +23,14 @@ Windows and Linux packages include the viewer and both practice cases. The nativ
 
 ## Try a standalone Windows or Linux build
 
-The development packages for x86-64 and ARM64 open the bundled practice viewer in a LupaFrame window. Closing the window stops its local listener. Opening a dataset attribution link uses your default browser.
+The development packages for x86-64 and ARM64 open the bundled practice workbench in a LupaFrame window. Keep the `workbench` directory beside the executable when extracting a portable build. Closing the window stops its local listener. Dataset attribution links open in the system browser.
 
 - **Windows**. Extract the whole ZIP and open `LupaFrame.exe`. The app uses the Microsoft Edge WebView2 Runtime. [Install WebView2 if prompted](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)
 - **Linux**. Install the DEB, RPM or Arch package above and open **LupaFrame (WIP)** from the app menu. For the portable tar, extract it and run `./lupaframe`. The portable build requires glibc 2.39, GTK 3, WebKitGTK 4.1, and SVG icon support. Installed packages declare these dependencies. STL downloads go to your desktop's Downloads folder.
 
 The published alpha.2 download instructions are above. CI builds each development package from the commit shown on its workflow run.
+
+Use **Match appointment**, **Review contour**, and **Finding → Scan** in the standalone workbench. [Practice-case instructions](prototype-guide.md#match-a-practice-appointment-on-windows-and-linux)
 
 ## First-launch warnings
 
@@ -68,4 +70,4 @@ Compare each downloaded file with its corresponding entry in `SHA256SUMS.txt`. U
 
 1. Choose a fresh `0.Y.Z-alpha.N`, `0.Y.Z-beta.N`, or `0.Y.Z-rc.N` version. For another build of the same milestone, increment the prerelease number. Update the shared version in `Cargo.toml`, refresh `Cargo.lock`, and add a dated entry in `CHANGELOG.md`. Run `python3 tools/release.py downloads` for the README table. [Semantic Versioning](https://semver.org/)
 2. Merge the release changes. Run the **WIP prerelease** workflow on `main` with **Publish the prerelease** selected, or push a matching `v` tag. Running it with publication cleared builds the packages for inspection.
-3. The workflow checks package architectures, opens the Windows ZIP and Ubuntu app, and verifies the source MRI, STL download, and window shutdown. It also checks the Fedora installation, Arch package contents, and signed Apple silicon ZIP. A non-publishing run keeps the packages and checksum manifest in its workflow artifacts.
+3. The workflow builds the standalone workbench with `tools/build-workbench.sh`. It opens the Windows ZIP and installed Ubuntu app and checks appointment matching, contour review, three-plane MRI return, the MRI-only view, STL download, and window shutdown. It also checks the Fedora installation, Arch package contents, and signed Apple silicon ZIP. A non-publishing run keeps the packages and checksum manifest in its workflow artifacts.

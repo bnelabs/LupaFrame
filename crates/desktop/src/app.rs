@@ -5,7 +5,8 @@ use std::{
     process::ExitCode,
 };
 
-use lupa_host::{Viewer, bundled_web_root, launch_browser};
+use lupa_desktop::review_server;
+use lupa_host::launch_browser;
 use reqwest::Url;
 use tao::{
     dpi::LogicalSize,
@@ -69,17 +70,28 @@ pub fn main() -> ExitCode {
 }
 
 fn run(smoke_report: Option<&Path>) -> Result<()> {
-    let web = bundled_web_root()?
+    let workbench = std::env::current_exe()?
+        .parent()
+        .map(|parent| parent.join("workbench"))
         .filter(|root| {
-            root.join("pkg/lupa_viewer.js").is_file()
-                && root.join("pkg/lupa_viewer_bg.wasm").is_file()
+            root.join("index.html").is_file()
+                && root.join("pkg/lupa_workbench.js").is_file()
+                && root.join("pkg/lupa_workbench_bg.wasm").is_file()
         })
-        .ok_or("LupaFrame could not find its viewer. Extract the whole download and keep the web folder beside LupaFrame.")?;
+        .ok_or("LupaFrame could not find its workbench. Extract the whole download and keep the workbench folder beside LupaFrame.")?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()?;
-    let viewer = runtime.block_on(Viewer::bind(web, 0))?;
+    let review_directory = match smoke_report {
+        Some(report) => report.with_file_name("practice-reviews"),
+        None => dirs::data_local_dir()
+            .ok_or("LupaFrame could not find your local app data directory.")?
+            .join("LupaFrame")
+            .join("Practice Reviews"),
+    };
+    let (viewer, review_token) =
+        runtime.block_on(review_server::bind(workbench, review_directory))?;
     let url = viewer.url();
     let server = runtime.spawn(viewer.serve());
 
@@ -95,6 +107,9 @@ fn run(smoke_report: Option<&Path>) -> Result<()> {
     let mut context = WebContext::new(Some(profile.path().to_path_buf()));
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(&url)
+        .with_initialization_script(format!(
+            "if (window.top === window && location.origin === {url:?}) {{ window.lupaReviewToken = {review_token:?}; }}"
+        ))
         .with_devtools(false)
         .with_navigation_handler(move |target| {
             Url::parse(&target).is_ok_and(|target| target.origin() == local)

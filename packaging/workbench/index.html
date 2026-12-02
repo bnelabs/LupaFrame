@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f5f1">
+  <title>LupaFrame workbench</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="i-frame" viewBox="0 0 24 24"><path d="M5 13V5h8m6 6v8h-8"/><circle cx="12" cy="12" r="1.2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m3 11 9 4.5 9-4.5M3 15.5l9 4.5 9-4.5"/></symbol>
+    <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 1-2.4-5.7L21 8m0-5v5h-5"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4M9 3h6v4H9zm-1 8h8m-8 4h8"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="LupaFrame home"><svg aria-hidden="true"><use href="#i-frame"/></svg><span>LupaFrame<small>Find it together.</small></span></a>
+      <div class="header-actions">
+        <label class="case-label" for="case-list">Case</label>
+        <select id="case-list" disabled></select>
+        <button class="button secondary" id="open-atlas" type="button">
+          <svg aria-hidden="true"><use href="#i-layers"/></svg><span>Nerve atlas</span>
+        </button>
+        <button class="button secondary" id="open-clinician" type="button" disabled>
+          <svg aria-hidden="true"><use href="#i-clipboard"/></svg><span>Clinician details</span>
+        </button>
+        <button class="button primary" id="open-print" type="button" disabled>
+          <svg aria-hidden="true"><use href="#i-printer"/></svg><span>3D print</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="page-heading" id="case-summary" hidden>
+      <h1 id="case-title">Meningioma consultation</h1>
+      <div class="case-facts"><p id="source-identity"></p><p id="contour-status" role="status"></p></div>
+      <div class="review-actions" id="review-actions" hidden>
+        <button class="button secondary" type="button" id="recheck-appointment">Recheck appointment</button>
+        <button class="button secondary" type="button" id="recheck-contour" hidden>Recheck contour</button>
+      </div>
+    </div>
+    <p class="loading" id="case-status" role="status">Loading the demo scan…</p>
+    <section class="panel appointment-panel" id="appointment-panel" aria-labelledby="appointment-heading" hidden>
+      <h2 id="appointment-heading">Match appointment</h2>
+      <p class="field-note" id="appointment-hold" role="status"></p>
+      <form id="appointment-form">
+        <div class="appointment-fields">
+          <label>Clinic case ID<input id="chart-case-id" type="text" maxlength="256" autocomplete="off" required></label>
+          <label>MRI date<input id="chart-date" type="text" maxlength="10" placeholder="YYYY-MM-DD" autocomplete="off" required></label>
+          <label>Source series ID<input id="chart-series" type="text" maxlength="256" autocomplete="off" spellcheck="false" required></label>
+        </div>
+        <details id="practice-chart" hidden>
+          <summary>Practice chart</summary>
+          <p class="field-note" id="practice-chart-note"></p>
+          <dl class="practice-fields">
+            <div><dt>Clinic case ID</dt><dd id="practice-case-id"></dd></div>
+            <div><dt>Date</dt><dd id="practice-date"></dd></div>
+            <div><dt>Source series ID</dt><dd id="practice-series"></dd></div>
+          </dl>
+        </details>
+        <button class="button primary" type="submit" id="match-appointment">Match appointment</button>
+      </form>
+    </section>
+    <div class="workspace" id="workspace" hidden>
+      <section class="panel scan-panel" aria-labelledby="scan-heading">
+        <div class="panel-header">
+          <div><h2 id="scan-heading" tabindex="-1">Source MRI</h2><output id="source-position" for="clinical-slice" aria-live="off"></output></div>
+          <button class="button primary" id="finding-to-scan" type="button">Finding → Scan</button>
+        </div>
+        <div class="scan-planes" role="group" aria-label="MRI plane">
+          <button type="button" id="axial" aria-pressed="true">Axial</button>
+          <button type="button" id="coronal" aria-pressed="false">Coronal</button>
+          <button type="button" id="sagittal" aria-pressed="false">Sagittal</button>
+        </div>
+        <div class="scan-stage">
+          <canvas id="mri" role="img" aria-label="MRI slice with the finding outline and a linked crosshair."></canvas>
+          <span id="scan-top" class="scan-edge top" aria-hidden="true">A</span>
+          <span id="scan-right" class="scan-edge right" aria-hidden="true">L</span>
+          <span id="scan-bottom" class="scan-edge bottom" aria-hidden="true">P</span>
+          <span id="scan-left" class="scan-edge left" aria-hidden="true">R</span>
+        </div>
+        <div class="scan-controls">
+          <input type="range" id="clinical-slice" aria-label="MRI slice" min="1" value="1" max="1">
+          <div class="scan-position">
+            <label class="toggle" id="finding-outline-control"><input id="show-finding" type="checkbox" checked><span class="switch"></span>Finding outline</label>
+            <button type="button" class="button secondary playback" id="play-sections" aria-pressed="false">Play sections</button>
+            <div class="arrows">
+              <button class="button secondary icon-button" type="button" id="previous-slice" aria-label="Previous slice"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
+              <button class="button secondary icon-button" type="button" id="next-slice" aria-label="Next slice"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel model-panel" aria-labelledby="model-heading">
+        <div class="panel-header">
+          <h2 id="model-heading">3D finding</h2>
+          <button type="button" class="button secondary" id="reset-view">
+            <svg aria-hidden="true"><use href="#i-reset"/></svg><span>Reset view</span>
+          </button>
+        </div>
+        <div class="model-stage" id="model-stage">
+          <canvas id="model" tabindex="0" aria-label="3D brain and finding. Drag or use the arrow keys to turn. Use plus and minus to zoom. Select a point to find it on the MRI."></canvas>
+          <div id="model-orientation" class="model-orientation" aria-hidden="true">
+            <span id="orient-r">R</span><span id="orient-l">L</span><span id="orient-a">A</span>
+            <span id="orient-p">P</span><span id="orient-s">S</span><span id="orient-i">I</span>
+          </div>
+          <p class="canvas-message" id="no-webgl" hidden>3D needs WebGL 2. You can still explore the MRI and download a cross-section.</p>
+          <span class="canvas-hint" id="model-hint" aria-hidden="true">Drag to turn · Scroll to zoom</span>
+          <div class="review-hold" id="review-hold" hidden>
+            <p class="field-note" id="review-status" role="status"></p>
+            <button class="button primary" type="button" id="start-contour-review">Review contour</button>
+            <form id="contour-review-form" hidden>
+              <p class="field-note" id="review-planes" aria-live="polite"></p>
+              <label>Reviewer<input id="reviewer" type="text" maxlength="256" autocomplete="off" required></label>
+              <label>Reviewed side<select id="reviewed-side"><option value="">Select side</option><option>Left</option><option>Right</option><option>Midline</option></select></label>
+              <div class="review-actions">
+                <button class="button primary" type="submit" id="approve-contour" disabled>Approve contour</button>
+                <button class="button secondary" type="button" id="reject-contour">Reject contour</button>
+                <button class="button text-button" type="button" id="cancel-contour-review">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="layers" id="model-layers" role="group" aria-label="Visible 3D layers">
+          <label class="toggle" title="The brain is translucent while the finding is shown."><input id="show-brain" type="checkbox" checked><span class="switch"></span>Brain</label>
+          <label class="toggle"><input id="show-plane" type="checkbox" checked><span class="switch"></span>Slice plane</label>
+          <label class="toggle"><input id="cutaway" type="checkbox"><span class="switch"></span>Cutaway</label>
+        </div>
+      </section>
+
+      <details class="panel section-tools" id="section-tools">
+        <summary>Color cross-section</summary>
+        <div class="section-stage live-section">
+          <canvas id="live-section" role="img" aria-label="Color 3D section from the selected scan, with the finding highlighted."></canvas>
+          <p class="canvas-message" id="live-section-message" hidden></p>
+        </div>
+      </details>
+
+      <section class="panel guide-panel" id="guide-panel" aria-labelledby="guide-heading">
+        <div class="panel-header"><h2 id="guide-heading">Walkthrough</h2></div>
+        <ol class="steps">
+          <li><button id="step-0" type="button" aria-current="step"><span class="step-dot"></span><span>Where it is</span></button></li>
+          <li><button id="step-1" type="button"><span class="step-dot"></span><span>Why it matters</span></button></li>
+          <li><button id="step-2" type="button"><span class="step-dot"></span><span>What happens next</span></button></li>
+        </ol>
+        <div class="step-copy" aria-live="polite">
+          <h3 id="step-title">Where it is</h3>
+          <p id="step-text"></p>
+        </div>
+        <div class="guide-actions">
+          <button class="button text-button" type="button" id="guide-back" disabled>Back</button>
+          <button class="button primary" type="button" id="guide-next">Next</button>
+        </div>
+      </section>
+    </div>
+    <footer>Work in progress · Educational evaluation</footer>
+  </main>
+
+  <dialog id="clinician-dialog" class="dialog clinician-dialog" aria-labelledby="clinician-heading">
+    <div class="dialog-heading">
+      <h2 id="clinician-heading">Clinician details</h2>
+      <form method="dialog"><button class="button icon-button text-button" aria-label="Close clinician details"><svg><use href="#i-close"/></svg></button></form>
+    </div>
+    <dl class="clinical-data">
+      <div><dt>Dataset</dt><dd><a id="data-source" target="_blank" rel="noreferrer"></a><span id="data-case"></span></dd></div>
+      <div><dt>Sequence and grid</dt><dd id="data-grid"></dd></div>
+      <div><dt>Selected point</dt><dd id="data-point"></dd></div>
+      <div><dt>Finding mask</dt><dd id="data-mask"></dd></div>
+      <div id="review-source-series" hidden><dt>Source series ID</dt><dd id="data-series-id"></dd></div>
+      <div id="review-provenance" hidden><dt>Prepared contour and revision</dt><dd id="data-contour-revision"></dd></div>
+      <div><dt>Mask measurements</dt><dd id="data-volume"></dd></div>
+      <div><dt>Preparation</dt><dd id="data-preparation"></dd></div>
+      <div><dt>Display convention</dt><dd>Axial and coronal use radiological convention (patient right on the screen’s left). Sagittal shows anterior on the left. 3D directions follow the model as it turns.</dd></div>
+      <div><dt>Color cross-section</dt><dd>Section colors follow the display window of the MRI. The coral outline follows the supplied mask.</dd></div>
+    </dl>
+    <div class="clinical-tools">
+      <button type="button" class="button secondary" id="open-mechanics">Mechanics lab</button>
+      <label for="import-case">Open a prepared case from this computer</label>
+      <input id="import-case" type="file" multiple accept=".lfcase,.json,.gz">
+      <p class="field-note">Choose a LupaFrame case file. You can also select the four prepared files together.</p>
+      <p class="field-note" id="import-status" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="atlas-dialog" class="dialog atlas-dialog" aria-labelledby="atlas-heading">
+    <div class="dialog-heading">
+      <div><h2 id="atlas-heading">Spinal cord and nerves in the neck</h2><p>These small nerve branches enter the back of the spinal cord.</p></div>
+      <form method="dialog"><button class="button icon-button text-button" aria-label="Close nerve atlas"><svg><use href="#i-close"/></svg></button></form>
+    </div>
+    <p id="atlas-status" class="loading" role="status">Loading reference anatomy…</p>
+    <div id="atlas-layout" class="atlas-layout" hidden>
+      <div class="model-stage atlas-stage">
+        <canvas id="atlas-model" tabindex="0" aria-label="3D reference atlas. Drag or use the arrow keys to turn. Use plus and minus to zoom."></canvas>
+        <span class="canvas-hint">Drag to turn · Scroll to zoom</span>
+      </div>
+      <section class="atlas-parts">
+        <h3>Show on the model</h3>
+        <div id="atlas-layers"></div>
+        <div class="atlas-actions">
+          <button type="button" class="button secondary" id="atlas-rotate" aria-pressed="false">Turn model</button>
+          <button type="button" class="button text-button" id="atlas-reset">Reset view</button>
+        </div>
+        <p class="field-note">Reference surfaces adapted from <a href="https://github.com/spine-generic/data-multi-subject/tree/r20250310" target="_blank" rel="noreferrer">Spine Generic, sub-amu02</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="mechanics-dialog" class="dialog atlas-dialog" aria-labelledby="mechanics-heading">
+    <div class="dialog-heading">
+      <div><h2 id="mechanics-heading">Mechanics lab</h2><p>Compress a sample and see how its stiffness changes the movement.</p></div>
+      <form method="dialog"><button class="button icon-button text-button" aria-label="Close mechanics lab"><svg><use href="#i-close"/></svg></button></form>
+    </div>
+    <div class="atlas-layout">
+      <div class="model-stage atlas-stage">
+        <canvas id="mechanics-model" role="img" aria-label="3D specimen with deformation calculated by the finite-element solver."></canvas>
+        <p class="canvas-message" id="mechanics-status" role="status" hidden></p>
+      </div>
+      <section class="mechanics-controls" aria-label="Load and stiffness">
+        <label for="compression-force">Compression force <output id="compression-force-out" for="compression-force"></output></label>
+        <input id="compression-force" type="range" min="0" max="4" step="0.1" value="2">
+        <label for="compression-stiffness">Young’s modulus <output id="compression-stiffness-out" for="compression-stiffness"></output></label>
+        <input id="compression-stiffness" type="range" min="100" max="600" step="5" value="125">
+        <div class="mechanics-result">
+          <span>Top displacement</span>
+          <output id="compression-result"></output>
+        </div>
+        <button type="button" class="button secondary" id="play-load" aria-pressed="false">Cycle the load</button>
+        <p class="field-note">Uniform elastic material, fixed base, and an even force over the top. This sample illustrates the mechanics of a chosen material.</p>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="print-dialog" class="dialog print-dialog" aria-labelledby="print-heading">
+    <div class="dialog-heading">
+      <div><h2 id="print-heading">Print cross-section</h2><p>Print the MRI slice you are viewing.</p></div>
+      <form method="dialog"><button class="button icon-button text-button" aria-label="Close print dialog"><svg><use href="#i-close"/></svg></button></form>
+    </div>
+    <div class="print-layout">
+      <section class="print-preview" aria-labelledby="section-heading">
+        <h3 id="section-heading">Cross-section</h3>
+        <div class="section-stage">
+          <div class="section-caption"><span id="print-plane"></span><span id="print-slice"></span></div>
+          <canvas id="section-model" aria-label="Printable cross-section preview." role="img"></canvas>
+          <p class="canvas-message" id="section-message" hidden></p>
+        </div>
+        <button type="button" class="button secondary download" id="download-stl"><svg><use href="#i-download"/></svg>Download STL</button>
+        <p class="field-note">The raised area marks the finding when it appears on the selected slice.</p>
+      </section>
+      <section class="printer" aria-labelledby="printer-heading">
+        <h3 id="printer-heading">Printer connection</h3>
+        <fieldset id="printer-fields">
+          <label for="printer-software">Printer software</label>
+          <select id="printer-software"><option value="octoprint">OctoPrint</option><option value="moonraker">Moonraker</option></select>
+          <label for="printer-address">Printer address</label>
+          <input type="url" id="printer-address" placeholder="http://octopi.local" spellcheck="false" autocomplete="off">
+          <label for="printer-key" id="printer-key-label">API key</label>
+          <input type="password" id="printer-key" spellcheck="false" autocomplete="off">
+          <button type="button" class="button primary" id="check-printer">Check connection</button>
+          <div class="printer-divider"></div>
+          <label for="gcode">Sliced G-code</label>
+          <input type="file" id="gcode" accept=".gcode">
+          <p class="field-note">Slice the STL with your printer profile before uploading.</p>
+          <div class="printer-actions">
+            <button type="button" class="button secondary" id="upload-gcode" disabled>Upload G-code</button>
+            <button type="button" class="button primary" id="open-confirm" hidden>Start print</button>
+          </div>
+          <div class="print-confirm" id="print-confirm" hidden>
+            <p>Start the uploaded file on this printer?</p>
+            <div class="printer-actions">
+              <button type="button" class="button secondary" id="cancel-start">Cancel</button>
+              <button type="button" class="button primary" id="start-print">Start now</button>
+            </div>
+          </div>
+        </fieldset>
+        <p class="printer-status" id="printer-status" role="status" hidden></p>
+      </section>
+    </div>
+  </dialog>
+
+  <script type="module">
+    import init from "/pkg/lupa_workbench.js";
+    init().catch(() => {
+      document.getElementById("case-status").textContent = "LupaFrame could not open the viewer. Reload to try again.";
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+[package]
+name = "lupa-desktop-review"
+edition.workspace = true
+version.workspace = true
+license-file.workspace = true
+
+[dependencies]
+serde.workspace = true
+sha2 = "0.10"
