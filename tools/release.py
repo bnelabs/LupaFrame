@@ -181,20 +181,26 @@ def smoke_host(binary, system, arch, version):
 
 def smoke_desktop(binary, system, arch, launcher=None):
     verify_machine(binary, system, arch)
+    for mri_only in (False, True):
+        check_desktop_window(launcher or binary, system, arch, mri_only)
+
+
+def check_desktop_window(app_binary, system, arch, mri_only):
+    mode = "MRI-only fallback" if mri_only else "standard view"
     with tempfile.TemporaryDirectory(prefix="lupa-desktop-smoke-") as scratch:
         directory = Path(scratch).resolve()
         report = directory / "result.json"
         log = directory / "app.log"
         with log.open("wb") as output:
             try:
-                app = subprocess.run([(launcher or binary).resolve(), "--smoke-report", report],
+                app = subprocess.run([app_binary.resolve(), "--smoke-report", report],
                                      cwd=directory, stdout=output, stderr=subprocess.STDOUT,
-                                     timeout=120)
+                                     timeout=120, env={**os.environ, "LUPA_SMOKE_MRI_ONLY": str(int(mri_only))})
             except subprocess.TimeoutExpired as error:
                 raise ValueError(f"The desktop window did not close.\n{log.read_text(errors='replace')}") from error
         evidence = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
         if app.returncode or not evidence:
-            raise ValueError(f"The desktop smoke test failed ({app.returncode}). "
+            raise ValueError(f"The desktop {mode} smoke test failed ({app.returncode}). "
                              f"{evidence}\n{log.read_text(errors='replace')}")
         expected = {
             "initialCase": "Meningioma consultation",
@@ -206,9 +212,15 @@ def smoke_desktop(binary, system, arch, launcher=None):
             "before": "Axial slice 26 of 105 · RAS 24.2, 16.5, -28.6 mm",
             "after": "Axial slice 27 of 105 · RAS 24.2, 16.5, -27.1 mm",
             "returned": "Axial slice 26 of 105 · RAS 24.2, 16.5, -28.6 mm",
+            "planeReturns": {
+                "coronal": "Coronal slice 202 of 425 · RAS 24.2, 16.5, -28.6 mm",
+                "sagittal": "Sagittal slice 233 of 349 · RAS 24.2, 16.5, -28.6 mm",
+            },
             "hasScan": True,
             "printSlice": "Slice 27 / 105",
         }
+        if mri_only:
+            expected["webgl2"] = False
         viewer = evidence["viewer"]
         if (any(viewer.get(key) != value for key, value in expected.items())
                 or evidence["bytes"] != 7_929_684 or evidence["triangles"] != 158_592):
@@ -230,7 +242,7 @@ def smoke_desktop(binary, system, arch, launcher=None):
                     raise ValueError(f"The local viewer still accepts connections after the app closed. {evidence}")
             except ConnectionRefusedError:
                 pass
-        print(f"Verified {system} {arch} desktop window and listener shutdown. "
+        print(f"Verified {system} {arch} desktop window and listener shutdown ({mode}). "
               f"{json.dumps(evidence, ensure_ascii=True)}")
 
 

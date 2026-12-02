@@ -13,6 +13,15 @@ pub enum Event {
     Exported(bool),
 }
 
+const WITHOUT_WEBGL: &str = r#"
+    (() => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(kind, ...options) {
+            return kind === "webgl2" ? null : getContext.call(this, kind, ...options);
+        };
+    })();
+"#;
+
 pub struct Smoke<'a> {
     report: &'a Path,
     url: &'a str,
@@ -41,6 +50,11 @@ impl<'a> Smoke<'a> {
         let origin = format!("{}/", self.url);
         let export = self.export.clone();
         let export_events = events.clone();
+        let builder = if std::env::var("LUPA_SMOKE_MRI_ONLY").is_ok_and(|value| value == "1") {
+            builder.with_initialization_script(WITHOUT_WEBGL)
+        } else {
+            builder
+        };
         builder
             .with_initialization_script(include_str!("smoke.js"))
             .with_ipc_handler(move |request| {

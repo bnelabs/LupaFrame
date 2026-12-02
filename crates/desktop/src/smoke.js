@@ -47,6 +47,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     element("finding-to-scan").click();
     const returned = text("data-point");
     const sourceFocused = document.activeElement === element("scan-heading");
+    const planeReturns = {};
+    for (const plane of ["coronal", "sagittal"]) {
+      element(plane).click();
+      const sourcePoint = text("data-point");
+      element("next-slice").click();
+      if (text("data-point") === sourcePoint) throw new Error(`The ${plane} slice did not change.`);
+      element("finding-to-scan").click();
+      if (text("data-point") !== sourcePoint || document.activeElement !== element("scan-heading")) {
+        throw new Error(`Finding → Scan did not restore the ${plane} source and focus.`);
+      }
+      planeReturns[plane] = sourcePoint;
+    }
+    element("axial").click();
     selectSlice27();
     element("open-clinician").click();
     const details = element("clinician-dialog");
@@ -61,6 +74,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       before,
       after,
       returned,
+      planeReturns,
       hasScan,
       webgl2: element("no-webgl").hidden,
     };
