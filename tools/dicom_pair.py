@@ -2,8 +2,10 @@
 
 import argparse
 import gzip
+import hashlib
 from io import BytesIO
 import json
+from math import prod
 from pathlib import Path
 import struct
 import sys
@@ -24,7 +26,7 @@ def read_objects(source, headers_only=False):
             return
         with ZipFile(source) as archive:
             for name in archive.namelist():
-                if name.lower().endswith(".dcm"):
+                if name.lower().endswith((".dcm", ".ima")):
                     with archive.open(name) as member:
                         yield pydicom.dcmread(BytesIO(member.read()), stop_before_pixels=headers_only)
     else:
@@ -83,15 +85,39 @@ def stack_signal(ordered):
     ], axis=2)
 
 
+def source_fields(ordered):
+    first = ordered[0]
+    dates = {str(frame.get("StudyDate") or "").strip() for frame in ordered} - {""}
+    if len(dates) > 1:
+        raise ValueError("The MRI instances have different study dates.")
+    day = next(iter(dates), "")
+    issuers = {str(frame.get("IssuerOfPatientID") or "").strip() for frame in ordered}
+    if len(issuers) != 1:
+        raise ValueError("The MRI instances have inconsistent patient ID issuing authorities.")
+    return {
+        "case_label": str(first.get("PatientID") or "").strip(),
+        "source_id_issuer": issuers.pop(),
+        "mri_date": f"{day[:4]}-{day[4:6]}-{day[6:]}" if len(day) == 8 and day.isdigit() else "",
+        "sequence": str(first.get("SeriesDescription") or "Imported MRI"),
+        "series_uid": str(first.SeriesInstanceUID),
+    }
+
+
 def save_scan(ordered, lps, target):
     signal = stack_signal(ordered)
     nib.save(nib.Nifti1Image(signal, np.diag([-1, -1, 1, 1]) @ lps), target)
+
+
+def check_preview_grid(shape, limits):
+    if any(not 2 <= size <= limit for size, limit in zip(shape, limits)) or prod(shape) > 512 ** 3:
+        raise ValueError("The MRI dimensions exceed the preview limit.")
 
 
 def preview_mri(argv):
     parser = argparse.ArgumentParser(description="Prepare a temporary MRI display volume.")
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--source-metadata", type=Path)
     args = parser.parse_args(argv)
     series = {str(item.SeriesInstanceUID) for item in read_objects(args.source, headers_only=True)
               if item.get("Modality") == "MR" and item.get("SeriesInstanceUID")}
@@ -110,8 +136,13 @@ def preview_mri(argv):
                    or frame.get("SamplesPerPixel") != 1 for frame in frames)):
         raise ValueError("The preview requires a consistent single-channel MRI series.")
     ordered, lps = series_grid(frames)
-    if any(not 2 <= size <= 512 for size in (first.Columns, first.Rows, len(ordered))):
-        raise ValueError("The MRI preview supports grids from 2 to 512 voxels per axis.")
+    if args.source_metadata:
+        source = source_fields(ordered)
+        if not source["case_label"]:
+            raise ValueError("The numbering series needs a DICOM PatientID.")
+        source["study_uid"] = str(first.StudyInstanceUID)
+    superior_limit = 1024 if args.source_metadata else 512
+    check_preview_grid((first.Columns, first.Rows, len(ordered)), (superior_limit,) * 3)
     signal = stack_signal(ordered)
     sample = signal.ravel()[::max(1, signal.size // 1_000_000)]
     if not np.isfinite(signal).all():
@@ -123,10 +154,10 @@ def preview_mri(argv):
         raise ValueError("The MRI has no usable intensity range.")
     image = nib.as_closest_canonical(nib.Nifti1Image(signal, np.diag([-1, -1, 1, 1]) @ lps))
     spacing = nib.affines.voxel_sizes(image.affine)
-    if not np.allclose(image.affine[:3, :3], np.diag(spacing), rtol=0, atol=1e-6):
-        shape, affine = vox2out_vox(image, spacing)
-        if any(not 2 <= size <= 512 for size in shape):
-            raise ValueError("The reoriented MRI exceeds the 512-voxel preview limit.")
+    reorient = not np.allclose(image.affine[:3, :3], np.diag(spacing), rtol=0, atol=1e-6)
+    shape, affine = vox2out_vox(image, spacing) if reorient else (image.shape, image.affine)
+    check_preview_grid(shape, (512, 512, superior_limit))
+    if reorient:
         background = high if photometric == "MONOCHROME1" else low
         image = resample_from_to(image, (shape, affine), order=1, cval=float(background))
     display = np.clip((np.asarray(image.dataobj) - low) / (high - low), 0, 1)
@@ -137,6 +168,11 @@ def preview_mri(argv):
     with args.output.open("xb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as output:
         output.write(header)
         output.write(np.rint(display * 255).astype(np.uint8).tobytes(order="F"))
+    if args.source_metadata:
+        with args.output.open("rb") as preview:
+            source["preview_sha256"] = hashlib.file_digest(preview, "sha256").hexdigest()
+        with args.source_metadata.open("x", encoding="utf-8") as output:
+            json.dump(source, output, sort_keys=True)
 
 
 def binary_seg(source, headers_only):
@@ -319,8 +355,8 @@ def segmentation_main(argv):
             "collection": "PACS DICOMweb" if args.from_pacs else "Local DICOM series",
             "url": "",
             "licence": "",
-            "case_label": "Imported scan",
-            "sequence": str(ordered[0].get("SeriesDescription") or "Imported MRI"),
+            **source_fields(ordered),
+            "finding_label": f"{names[0]} (segment {args.select[0]})",
             "segmentation": f'Source segments “{names[0]}” and “{names[1]}”',
             "preparation": f"Study {ordered[0].StudyInstanceUID}. "
                            f"MRI series {ordered[0].SeriesInstanceUID}. "
@@ -440,8 +476,8 @@ def main():
                 "collection": "Local DICOM series",
                 "url": "",
                 "licence": "",
-                "case_label": "Imported scan",
-                "sequence": str(getattr(ordered[0], "SeriesDescription", "") or "Imported MRI"),
+                **source_fields(ordered),
+                "finding_label": f"{name} (ROI {args.roi})",
                 "segmentation": name,
                 "preparation": f"Rasterized RTSTRUCT ROI {args.roi} in the referenced image grid. "
                                f"Source series UID {series_uid}. Structure set UID {rt.SOPInstanceUID}.",

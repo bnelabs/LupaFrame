@@ -31,7 +31,13 @@ struct LfMriGeometry {
     float spacing_mm[3];
     float ras_origin_mm[3];
 };
-struct LfCaseNotes { LfText overview, collection, licence, sourceUrl, sequence, segmentation, preparation; };
+struct LfNumberingSource {
+    LfText fingerprint, studyUid, seriesUid, sequence, mriDate;
+};
+struct LfCaseNotes {
+    LfText overview, collection, licence, sourceUrl, sequence, segmentation, preparation;
+    LfText caseLabel, clinicCaseId, mriDate, seriesUid, findingLabel, sourceMriHash, sourceContourHash;
+};
 struct LfScanImage {
     uint32_t dimensions[2];
     float spacing_mm[2];
@@ -54,6 +60,13 @@ struct LfPhotoView {
 LfCase* lf_case_open(const char*, LfBytes*);
 LfText lf_procedure_catalog();
 void lf_case_drop(LfCase*);
+bool lf_case_requires_lumbar_numbering(const LfCase*);
+LfNumberingSource lf_case_numbering_source(const LfCase*);
+LfMriPreview* lf_case_clone_numbering_image(const LfCase*);
+uint32_t lf_case_target_count(const LfCase*);
+LfText lf_case_target_id(const LfCase*, uint32_t index);
+LfText lf_case_target_roster(const LfCase*);
+bool lf_case_select_target(LfCase*, uint32_t index);
 LfVolume lf_case_volume(const LfCase*);
 LfCaseNotes lf_case_notes(const LfCase*);
 LfScanImage lf_case_scan_image(const LfCase*, uint32_t plane, uint32_t index, bool outline);
@@ -90,6 +103,14 @@ public:
     explicit CaseData(const std::filesystem::path& path);
     ~CaseData();
     const LfVolume& volume() const { return volume_; }
+    bool requiresLumbarNumbering() const { return lf_case_requires_lumbar_numbering(case_.get()); }
+    LfNumberingSource numberingSource() const { return lf_case_numbering_source(case_.get()); }
+    LfMriPreview* cloneNumberingImage() const { return lf_case_clone_numbering_image(case_.get()); }
+    unsigned targetCount() const { return lf_case_target_count(case_.get()); }
+    unsigned selectedTarget() const { return target_; }
+    LfText targetID(unsigned index) const { return lf_case_target_id(case_.get(), index); }
+    LfText targetRoster() const { return lf_case_target_roster(case_.get()); }
+    bool selectTarget(unsigned index);
     LfCaseNotes notes() const { return lf_case_notes(case_.get()); }
     LfMeshView mesh(bool finding) const { return lf_case_mesh(case_.get(), finding); }
     static int normal(Plane plane);
@@ -97,6 +118,7 @@ public:
     unsigned sliceCount(Plane plane) const;
     unsigned findingSlice(Plane plane) const;
     float slicePosition(Plane plane, float index) const;
+    float rasPosition(Plane plane, unsigned index) const;
     std::array<float, 3> findingPosition() const;
     ScanSection section(Plane plane, float index) const;
     LfScanImage scanImage(Plane plane, unsigned index, bool outline) const {
@@ -111,9 +133,12 @@ public:
     bool checkAlignment() const;
 
 private:
+    void prepareVolume();
+
     struct Images;
     std::unique_ptr<LfCase, decltype(&lf_case_drop)> case_{nullptr, lf_case_drop};
     LfVolume volume_{};
+    unsigned target_ = 0;
     std::unique_ptr<Images> images_;
 };
 

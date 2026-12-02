@@ -48,7 +48,7 @@ On Apple silicon with Xcode tools, CMake, and Rust available, build with `sh too
 
 - **Play walkthrough** moves from a photographic Visible Human reference body to a 3D view of the case. The body opening and the case are labeled by source. In the case view, the brain fades so the growth can be seen in its original position. The camera moves while the case anatomy stays fixed.
 - Choose **Scan** to see the linked MRI sections. **Top**, **Front**, and **Side** choose the cut direction. Drag the depth slider to explore the prepared slices.
-- **Clinician details** shows the grayscale source section, scan coordinates, segmentation provenance, and measurements. **Open case** loads a prepared `.lfcase` locally. **Export print STL** exports the selected section in millimetres for a slicer.
+- **Open case** loads a prepared `.lfcase`. **Match chart** checks the clinic case ID and MRI date for this open. A matching approved case opens on the finding’s source MRI. **Clinician details** shows the grayscale source, coordinates, provenance, and measurements. **Export print STL** exports the selected section of a matched, approved case in millimetres.
 - **Whole body anatomy** lets you turn the body, adjust skin opacity, or move into the head, neck, or heart. **Cervical nerves** continues from the body to a separate MRI-derived neck reference. **Cortical folds** shows both hemispheres of the 7 T reference. The cases use their own MRI and labels.
 - **Head and neck photographs** lets you move through the skull and neck using photographs of the Visible Human specimen. Choose a view, drag the depth slider, or play the section tour. The surface and the pictures share the same physical grid.
 - **Detail** is the default. It uses screen-space occlusion, temporal antialiasing and contact-hardening shadows. Switch it off for the lighter rendering path.
@@ -57,6 +57,7 @@ Run the native renderer and scan-alignment checks with the same assets and camer
 
 ```sh
 target/native/LupaFrame.app/Contents/MacOS/LupaFrame --benchmark target/native/verification
+target/native/LupaFrame.app/Contents/MacOS/LupaFrame --check-case-review
 ```
 
 The optional `--record-film` command renders the 20.4-second 3D walkthrough at 2880 × 1800 and 30 fps. Give it a named pipe to stream PPM frames into an encoder or a directory to save the individual frames. The recording uses a higher-quality lighting pass, with depth of field on the reference body and sharp focus through the case reveal. `--record` renders the same walkthrough at 1600 × 1000 and 60 fps.
@@ -93,25 +94,79 @@ cargo run --locked -p lupa-host --bin lupa-prepare -- \
   nifti scan.nii.gz labels.nii.gz case-metadata.json my-case.lfcase brain.nii.gz
 ```
 
-Choose **Open case** in the native 3D consultation viewer or open `my-case.lfcase` under **Clinician details** in the browser viewer. Both read the case from your files. For a different label value, the underlying preparation script accepts `--label`.
+Choose **Open case** in the native consultation viewer or **Open local scan → Open prepared case** in the procedure library. For NIfTI intake, put the source case label, MRI date in `YYYY-MM-DD` form, series description, and contour label in the metadata. The optional provenance keys are `clinic_case_id`, `mri_date`, `series_uid`, and `finding_label`. The DICOM preparation path records those source identifiers available in the scan and selected contour. For a different NIfTI label value, the preparation script accepts `--label`. The browser prototype reads the same prepared file under **Clinician details**.
 
 For either bundled meningioma case, **Inspect MRI** opens the source scan. Select **Review resection** in the inspector to carry the selected plane, slice, and outline into the panel beside the modeled procedure. From the procedure library, **Review resection → Show MRI** opens the same panel. Hide the MRI to return to full-width playback.
 
-In the MRI inspector, choose **Show 3D** to see the same case's scan-derived brain and tumor beside the MRI. **Translucent** reveals the tumor through the brain surface. **Linked slice** cuts the model at the plane and position selected in the MRI and maps the same scan pixels onto that cut. This works for bundled cases and prepared imports.
+In the MRI inspector, choose **Show 3D** to see the approved finding beside its MRI. **Translucent** reveals the finding through the brain surface. **Finding → Scan** jumps to the finding slice in the current plane and selects **Linked slice**. The model cut and MRI then use the same series and physical slice position. The consultation viewer’s **Finding** and **Scan** steps use the same source position. Axial, coronal, and sagittal positions are in the prepared RAS grid.
 
 In the olfactory groove example, **Compare follow-up** displays the acquired follow-up MRI 538 days after surgery beside the original preoperative MRI. Both panels share the plane, slice position, and focus. The tumor outline belongs to the preoperative scan. An optional `followup.lfmri.gz` built with `tools/prepare_followup.py` goes beside the reference `case.lfcase`. The tool takes both acquired scans and an existing rigid RAS registration.
 
 In the native case workspace, **Open from PACS** searches a DICOMweb endpoint by accession number or Study Instance UID. An accession must match exactly one study. If several studies match an accession, search by Study Instance UID. Check the returned patient ID, study date, accession, and Study Instance UID against the imaging order before choosing series. The app reuses the last successful endpoint while it is open. Enter any required bearer token for each search. LupaFrame checks the study, series, and instance identifiers in every retrieved file.
 
-**Open MRI** displays the selected MRI in axial, coronal, and sagittal planes using its physical slice coordinates. It works without segmentation. The app uses automatic display contrast and reads the scan from temporary files. **Back to study** returns to the same PACS result and selected series. **Open local scan → Open DICOM MRI** provides the same review for a folder or ZIP with one classic single-frame MRI series. Use **Open prepared case** to open an existing `.lfcase` with its registered labels.
+**Open MRI** displays the selected MRI in axial, coronal, and sagittal planes using its physical slice coordinates. It works without segmentation. The app uses automatic display contrast and reads the scan from temporary files. **Back to study** returns to the same PACS result and selected series. **Open local scan → Open DICOM MRI** provides the same review for a folder or ZIP with one classic single-frame MRI series. The ZIP can contain `.dcm` or Siemens `.ima` files. Use **Open prepared case** to open an existing `.lfcase` with its registered labels.
 
 When a PACS study includes MRI and SEG series, **Prepare 3D case** opens the MRI, tumor SEG, and brain SEG selection. Use the same SEG for both roles if it contains two distinct segments. Confirm the source segments and choose where to save the prepared case. LupaFrame downloads the selected DICOM files temporarily and records the PACS origin in the case file. **Save series** exports the original DICOM files. You can start from a local DICOM folder or ZIP using **Open local scan → Prepare DICOM scan**. With **DICOM SEG**, LupaFrame checks the study, Frame of Reference, and any image references, then maps the source mask grids to the MRI display grid. With **RT Structure Set**, choose a matching contour and supply a NIfTI brain mask aligned to the original MRI grid.
 
-**Save and inspect** opens the prepared MRI and its outline. Check the contour in the axial, coronal, and sagittal views, enter the reviewer name, and choose **Approve** to enable **Show 3D**. **Reject** hides the outline and keeps the source MRI available. LupaFrame records the decision and source provenance locally. Changing the MRI or contour requires a new review, even when the prepared case has the same filename.
+**Save and inspect** opens the case details. Use **Match appointment** and enter the case ID and MRI date from the chart after comparing the listed series. On the first open of a file without a clinic case ID, enter its source patient or case ID from the chart as well. Files without an identifiable source can be prepared again using their verified metadata. Complete the match on each open.
 
-Preparation runs locally using the bundled `lupa-prepare` tool. Set `LUPA_PREP_PYTHON_DIR` at build time to embed a relocatable Python installation with NumPy, SciPy, nibabel, scikit-image, pydicom, and any required DICOM pixel decoders. Otherwise, set `LUPAFRAME_PREP_PYTHON` at launch to point to an installed Python with those packages.
+With the source MRI visible, check the contour in axial, coronal, and sagittal views. In **Contour review**, enter the reviewer and select the reviewed left, right, or midline location. **Approve contour** enables 3D. **Reject contour** clears the presentation and keeps the matched source MRI available. Both native viewers read the same local review records. Updated MRI or contour content, even in the same filename, requires fresh approval. Reviews recorded by the earlier viewer also require a fresh review with the location and case identity. The public examples use their published IDs and their own review records.
+
+Preparation runs locally using `lupa-prepare`. To build an Apple silicon bundle for outside-scan rehearsal, create the scan runtime and embed it in the app.
+
+```sh
+sh tools/build-scan-runtime.sh target/scan-python
+LUPA_PREP_PYTHON_DIR="$PWD/target/scan-python" sh tools/build-native.sh
+```
+
+The runtime builder verifies the CPython archive and dependency wheels with pinned SHA-256 hashes. It includes NumPy, SciPy, nibabel, scikit-image, pydicom, GDCM, and pynrrd. The app can prepare scans with the embedded runtime offline. For developer builds using a local Python environment, set `LUPAFRAME_PREP_PYTHON` at launch. A DICOM series can open for MRI review on its own. Preparing a case for 3D review also requires a matching contour and an aligned brain mask.
+
+Package the built app as a ZIP for local rehearsal.
+
+```sh
+/usr/bin/python3 tools/package-clinic-app.py target/native/LupaFrame.app target/LupaFrame-macOS.zip
+```
+
+The packager stages a copy, puts the native scan runtime in the app's executable and library directories, and signs the bundle. The default signature is ad hoc for local testing. For direct distribution, give the packager `--identity` with the team's Developer ID Application identity. Submit that ZIP to Apple for notarization, staple the accepted ticket to the app, and repackage it. Verify a fresh download on the clinic's Mac under its normal Gatekeeper settings. [Apple's packaging guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) · [Apple's notarization guide](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
 
 The `lupa-prepare` command also has `nrrd`, `rtstruct`, and `import-dicom-seg` modes. Run `lupa-prepare --help` for the arguments. The DICOM import paths use a classic single-frame MRI series. Binary SEG import requires patient-coordinate frame geometry. For other scanner series, use 3D Slicer or dcm2niix to prepare the aligned image and label first. The preparation command calls Python with NumPy, SciPy, nibabel, scikit-image, pydicom and pixel decoders for DICOM, and pynrrd for NRRD. Set `LUPAFRAME_PREP_PYTHON` if your environment uses a different Python executable.
+
+### Review a case with multiple targets
+
+Prepare a separate contour file for each target on the same source MRI. Use the same prepared RAS grid and MRI display volume for each file. Compare the full MRI against an independently reviewed target list before assembling the case. Record the clinic case ID, the source case ID, the original MRI’s SHA-256, the list reviewer’s name, and every expected target. Each target needs a stable ID, the exact `finding_label` used in preparation, and a bookmark in RAS millimetres inside its contour.
+
+```json
+{
+  "clinic_case_id": "clinic-case-42",
+  "source_case_id": "source-case-42",
+  "source_mri_sha256": "64 hexadecimal characters from the original MRI",
+  "reviewed_by": "Name of target-list reviewer",
+  "targets": [
+    {"id": "A", "label": "First metastasis", "bookmark_ras_mm": [26.1, 160.4, 486.0]},
+    {"id": "B", "label": "Second metastasis", "bookmark_ras_mm": [-36.1, 175.7, 478.0]}
+  ]
+}
+```
+
+```sh
+cargo run --locked -p lupa-host --bin lupa-prepare -- \
+  targets reviewed-targets.json multiple.lfcase A target-a.lfcase B target-b.lfcase
+```
+
+Opening the case checks the entire list against the supplied contours and their bookmarks. A swapped or omitted target holds the package. In either native viewer, match the appointment and use **Finding target** to switch between targets. Each target starts at its own bookmark and requires its own contour review. Reopening the package requires a fresh appointment match. Pass a multi-target case to `--check-case-review` to exercise target selection and review with temporary records.
+
+### Review a single-level lumbar case
+
+Prepare one contour and a registered lumbar context mask on the diagnostic MRI grid. Set `requires_lumbar_numbering` to `true` under `provenance` in the metadata. Include `clinic_case_id`, `case_label` for the verified source patient ID, `mri_date` for the diagnostic study date, `series_uid`, and `finding_label`. Include `source_id_issuer` when the source DICOM uses an issuing authority. The lumbar workflow keeps the diagnostic field of view and uses the supplied context mask for the surface.
+
+```sh
+lupa-prepare nifti diagnostic.nii.gz contour.nii.gz metadata.json diagnostic.lfcase context.nii.gz
+lupa-prepare lumbar diagnostic.lfcase review.lfcase path/to/numbering-dicom
+```
+
+The optional numbering reference is a separate DICOM MRI series with one regular stack. The preparer checks the source patient ID, issuing authority, and series identity. The numbering preview supports up to 1,024 voxels in the superior–inferior axis, 512 on each other axis, and 512³ voxels total. The reviewers verify that the reference belongs to the same chart and permits numbering. Omit the reference when it is unavailable. The diagnostic file and the assembled case then open for MRI review with level-specific 3D held.
+
+Match the appointment in either native viewer. Approve the contour on all three diagnostic planes, then open **Review vertebral level**. Use **Fit** for the whole numbering image or choose **2×** or **4×** and scroll to inspect a region. Each of the clinic’s two readers uses their own reader ID, checks the diagnostic contour and numbering source, and enters a level or **Uncertain**. Each entry records the evidence series, selected sagittal position, and the time of review. The app permits 3D after both readers assign the same level and the contour has been approved. Either reader can update their entry. A revision to **Uncertain** or a different level returns the case to MRI review. A changed reference requires new review. The app records the entered IDs. The clinic verifies the readers’ identities and qualifications.
 
 [Technology review](docs/technology-review.md) · [Public data sources](docs/data-sources.md)
 

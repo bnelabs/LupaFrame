@@ -4,6 +4,7 @@
 
 #include "Benchmark.h"
 #include "BodyAtlas.h"
+#include "ContourReview.h"
 #include "PhotoAtlas.h"
 #include "Portrait.h"
 #include "ProcedureLibrary.h"
@@ -125,11 +126,18 @@ NSImage* scanImage(const ScanSection& data, Plane plane, const ScanCrop* crop = 
     return image;
 }
 
-void setOrientation(NSTextField* left, NSTextField* right, Plane plane) {
-    left.stringValue = plane == Plane::Sagittal ? @"P" : @"R";
-    right.stringValue = plane == Plane::Sagittal ? @"A" : @"L";
-    left.accessibilityLabel = plane == Plane::Sagittal ? @"Posterior" : @"Patient right";
-    right.accessibilityLabel = plane == Plane::Sagittal ? @"Anterior" : @"Patient left";
+void setOrientation(NSTextField* left, NSTextField* right, Plane plane, bool sourceRaster = false) {
+    if (plane == Plane::Sagittal) {
+        left.stringValue = sourceRaster ? @"A" : @"P";
+        right.stringValue = sourceRaster ? @"P" : @"A";
+        left.accessibilityLabel = sourceRaster ? @"Anterior" : @"Posterior";
+        right.accessibilityLabel = sourceRaster ? @"Posterior" : @"Anterior";
+    } else {
+        left.stringValue = @"R";
+        right.stringValue = @"L";
+        left.accessibilityLabel = @"Patient right";
+        right.accessibilityLabel = @"Patient left";
+    }
 }
 
 constexpr unsigned ink = 0xf1eeeb, muted = 0xa7b3c3, accent = 0xf29680;
@@ -175,11 +183,17 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     NSView* _bodyCard;
     NSView* _stage;
     NSView* _handoff;
+    NSView* _scanStage;
+    NSImageView* _sourceImage;
+    NSTextField* _sourceLeft;
+    NSTextField* _sourceRight;
+    NSTextField* _scanMessage;
     LupaCanvas* _canvas;
     NSPanel* _clinician;
     NSTimer* _timer;
     CADisplayLink* _displayLink;
     NSPopUpButton* _selector;
+    NSPopUpButton* _targetPicker;
     NSButton* _open;
     NSButton* _clinical;
     NSButton* _play;
@@ -188,6 +202,10 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     NSButton* _detail;
     NSButton* _cut;
     NSButton* _fullMap;
+    NSButton* _matchCase;
+    NSButton* _reviewContour;
+    NSButton* _reviewNumbering;
+    NSButton* _reviewOutline;
     NSTextField* _brand;
     NSTextField* _title;
     NSTextField* _heading;
@@ -212,12 +230,15 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     std::unique_ptr<BodyAtlas> _bodyAtlas;
     std::unique_ptr<Portrait> _portrait;
     std::unique_ptr<CaseData> _case;
+    LFContourReview* _caseReview;
+    BOOL _rendererActive;
     std::unique_ptr<PhotoAtlas> _photos;
     ScanSection _pixels;
     std::array<ScanCrop, 3> _crops;
     Shot _shot, _from, _to;
     float _lastSlice;
     Plane _lastPlane;
+    Plane _sourcePlane;
     bool _lastCut;
     bool _playing, _transition, _inBody, _bodyIsPortrait;
     bool _quality;
@@ -225,7 +246,7 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     std::optional<BodyRegion> _bodyRoute;
     BodyFrame _bodyFrom;
     float _mapOpacity;
-    double _playStart, _transitionStart;
+    double _playStart, _transitionStart, _lastReviewCheck;
     int _stageNumber, _sceneNumber, _refreshFrames;
 }
 
@@ -252,6 +273,10 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     _selector.target = self;
     _selector.action = @selector(selectScene:);
     _selector.accessibilityLabel = @"Case or reference anatomy";
+    _targetPicker = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _targetPicker.target = self;
+    _targetPicker.action = @selector(selectTarget:);
+    _targetPicker.hidden = YES;
     _open = button(@"Open case…", self, @selector(openCase:));
     _clinical = button(@"Clinician details", self, @selector(clinician:));
     _detail = button(@"Detail", self, @selector(toggleQuality:));
@@ -271,6 +296,10 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
         trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(chooseShot:)];
     _steps.accessibilityLabel = @"Walkthrough step";
     _play = button(@"Play walkthrough", self, @selector(play:));
+    _matchCase = button(@"Match chart…", self, @selector(matchCase:));
+    _reviewContour = button(@"Contour review…", self, @selector(reviewContour:));
+    _reviewNumbering = button(@"Review vertebral level…", self, @selector(reviewNumbering:));
+    _matchCase.hidden = _reviewContour.hidden = _reviewNumbering.hidden = YES;
 
     _scanCard = [NSView new];
     surface(_scanCard, 0x111a27, 10);
@@ -293,7 +322,9 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     _fullMap = [NSButton checkboxWithTitle:@"Show all nerve paths" target:self action:@selector(changeMap:)];
     for (NSView* item in @[_skinLabel, _skin, _nerveLegend, _fullMap]) [_bodyCard addSubview:item];
     _bodyCard.hidden = YES;
-    for (NSView* item in @[_title, _heading, _body, _source, _steps, _play, _scanCard, _bodyCard]) [_sidebar addSubview:item];
+    for (NSView* item in @[_title, _heading, _body, _source, _steps, _play, _matchCase, _reviewContour,
+                           _reviewNumbering, _scanCard, _bodyCard])
+        [_sidebar addSubview:item];
 
     _stage = [NSView new];
     surface(_stage, 0x0d1420, 13);
@@ -309,8 +340,22 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     _handoff.alphaValue = 0;
     [_stage addSubview:_handoff];
 
+    _scanStage = [NSView new];
+    surface(_scanStage, 0x0b1119, 13);
+    _sourceImage = [NSImageView new];
+    _sourceImage.imageScaling = NSImageScaleProportionallyUpOrDown;
+    _sourceLeft = label(@"", 12, muted, NSFontWeightMedium);
+    _sourceRight = label(@"", 12, muted, NSFontWeightMedium);
+    _sourceRight.alignment = NSTextAlignmentRight;
+    _scanMessage = paragraph(@"", 16, muted);
+    _scanMessage.alignment = NSTextAlignmentCenter;
+    for (NSView* item in @[_sourceImage, _sourceLeft, _sourceRight, _scanMessage]) [_scanStage addSubview:item];
+    [_stage addSubview:_scanStage];
+
     _fit = button(@"Fit view", self, @selector(fit:));
     _cut = [NSButton checkboxWithTitle:@"Show cut" target:self action:@selector(toggleCut:)];
+    _reviewOutline = [NSButton checkboxWithTitle:@"Contour outline" target:self action:@selector(updateReviewSlice:)];
+    _reviewOutline.hidden = YES;
     _planes = [NSSegmentedControl segmentedControlWithLabels:@[@"Top", @"Front", @"Side"]
         trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changePlane:)];
     _planes.accessibilityLabel = @"Cut direction";
@@ -320,8 +365,8 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     _depth = label(@"", 11, muted, NSFontWeightMedium);
     _depth.alignment = NSTextAlignmentRight;
     _export = button(@"Export print STL…", self, @selector(exportSection:));
-    for (NSView* item in @[_brand, _selector, _open, _clinical, _detail, _sidebar, _stage,
-                           _fit, _cut, _planes, _slider, _depth, _export]) [_root addSubview:item];
+    for (NSView* item in @[_brand, _selector, _targetPicker, _open, _clinical, _detail, _sidebar, _stage,
+                           _fit, _cut, _reviewOutline, _planes, _slider, _depth, _export]) [_root addSubview:item];
     [self layout];
     [_window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
@@ -360,6 +405,7 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     const CGFloat header = h - 58, bottom = 68, stageH = header - bottom;
     _brand.frame = NSMakeRect(19, h - 48, 165, 32);
     _selector.frame = NSMakeRect(166, h - 46, 230, 28);
+    _targetPicker.frame = NSMakeRect(402, h - 46, std::min(184.0, w - 744), 28);
     _open.frame = NSMakeRect(w - 334, h - 46, 100, 28);
     _detail.frame = NSMakeRect(w - 229, h - 46, 100, 28);
     _clinical.frame = NSMakeRect(w - 126, h - 46, 116, 28);
@@ -367,14 +413,26 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     _stage.frame = NSMakeRect(stageX, bottom, stageW, stageH);
     _canvas.frame = _stage.bounds;
     _handoff.frame = _stage.bounds;
+    _scanStage.frame = _stage.bounds;
+    _sourceImage.frame = NSInsetRect(_scanStage.bounds, 32, 28);
+    _sourceLeft.frame = NSMakeRect(16, stageH / 2, 18, 21);
+    _sourceRight.frame = NSMakeRect(stageW - 34, stageH / 2, 18, 21);
+    _scanMessage.frame = NSMakeRect(38, stageH / 2 - 43, stageW - 76, 86);
     _canvasNote.frame = NSMakeRect(17, 14, 235, 17);
     _title.frame = NSMakeRect(18, stageH - 55, left - 30, 34);
     _heading.frame = NSMakeRect(19, stageH - 89, left - 32, 22);
     _body.frame = NSMakeRect(19, stageH - 182, left - 38, 84);
     _steps.frame = NSMakeRect(15, stageH - 215, left - 30, 29);
     _play.frame = NSMakeRect(15, stageH - 257, left - 30, 32);
-    _source.frame = NSMakeRect(19, 8, left - 38, 43);
-    _scanCard.frame = NSMakeRect(14, 53, left - 28, std::max(118.0, stageH - 326));
+    _matchCase.frame = NSMakeRect(14, stageH - 286, (left - 30) / 2, 27);
+    _reviewContour.frame = NSMakeRect(_matchCase.hidden ? 14 : left / 2 + 1, stageH - 286,
+                                     _matchCase.hidden ? left - 28 : (left - 30) / 2, 27);
+    _reviewNumbering.frame = NSMakeRect(14, stageH - 317, left - 28, 27);
+    const CGFloat sourceHeight = _caseReview ? 83 : 43;
+    _source.frame = NSMakeRect(19, 8, left - 38, sourceHeight);
+    const CGFloat scanBottom = sourceHeight + 9;
+    const CGFloat scanTop = stageH - (_reviewNumbering.hidden ? (_caseReview ? 294 : 273) : 325);
+    _scanCard.frame = NSMakeRect(14, scanBottom, left - 28, std::max(92.0, scanTop - scanBottom));
     const auto card = _scanCard.bounds;
     _sliceLabel.frame = NSMakeRect(11, card.size.height - 25, card.size.width - 20, 18);
     _preview.frame = NSMakeRect(8, 17, card.size.width - 16, card.size.height - 45);
@@ -389,10 +447,12 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 
     _fit.frame = NSMakeRect(10, 19, 83, 31);
     _cut.frame = NSMakeRect(100, 23, 102, 25);
+    _reviewOutline.frame = NSMakeRect(19, 23, 183, 25);
     _planes.frame = NSMakeRect(204, 20, 173, 28);
     const bool photographs = _sceneNumber == photoScene;
-    _slider.frame = NSMakeRect(photographs ? 215 : 386, 23, std::max(100.0, w - (photographs ? 332 : 650)), 25);
-    _depth.frame = NSMakeRect(w - (photographs ? 96 : 245), 25, 66, 19);
+    _slider.frame = NSMakeRect(photographs ? 215 : 386, 23, std::max(100.0, w - (photographs ? 332 : 752)), 25);
+    _depth.frame = NSMakeRect(w - (photographs ? 96 : 350), 25, photographs ? 66 : 180, 19);
+    _depth.alignment = photographs ? NSTextAlignmentRight : NSTextAlignmentLeft;
     _export.frame = NSMakeRect(w - 165, 18, 152, 33);
 }
 
@@ -407,6 +467,9 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     (void)sender;
     if (!_view) return;
     const NSInteger selected = _selector.indexOfSelectedItem;
+    if (selected < 0) return;
+    [self clearCasePresentation];
+    _sceneNumber = int(selected);
     try {
         if (selected == 0 || selected == 1) {
             auto path = _assets / "case";
@@ -426,9 +489,35 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
             [self loadCase:_localPath name:textFrom(_localPath.stem().string()) scene:localCaseScene];
         }
     } catch (const std::exception& error) {
-        [_selector selectItemAtIndex:_sceneNumber];
+        [self clearCasePresentation];
+        _scanMessage.stringValue = @"This view could not be opened.";
         [self report:textFrom(error.what())];
     }
+}
+
+- (void)clearCasePresentation {
+    [self cancelMotion];
+    _rendererActive = NO;
+    _inBody = NO;
+    _targetPicker.hidden = YES;
+    _caseReview = nil;
+    _case.reset();
+    _pixels = {};
+    _shot = {};
+    _sourcePlane = Plane::Coronal;
+    _stageNumber = 0;
+    _lastSlice = -1.0f;
+    _preview.image = nil;
+    _sourceImage.image = nil;
+    _sourceImage.accessibilityLabel = nil;
+    _sourceImage.hidden = _canvasNote.hidden = YES;
+    _sourceLeft.stringValue = _sourceRight.stringValue = @"";
+    _scanMessage.stringValue = @"";
+    _scanStage.hidden = NO;
+    _title.stringValue = _heading.stringValue = _body.stringValue = _source.stringValue = @"";
+    _steps.hidden = _play.hidden = _bodyCard.hidden = YES;
+    _matchCase.hidden = _reviewContour.hidden = _reviewNumbering.hidden = _reviewOutline.hidden = _fit.hidden = YES;
+    [self setCaseControls:NO];
 }
 
 - (void)loadCase:(const std::filesystem::path&)path name:(NSString*)title scene:(int)scene {
@@ -437,10 +526,153 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     _crops = caseCrops(ready->volume());
     _case = std::move(ready);
     _sceneNumber = scene;
+    populateTargetPicker(_targetPicker, *_case);
+    _caseReview = [[LFContourReview alloc] initWithScan:*_case example:scene != localCaseScene];
     _title.stringValue = title;
+    _reviewOutline.state = _caseReview.rejected ? NSControlStateValueOff : NSControlStateValueOn;
+    [self showCaseReviewState];
+}
+
+- (void)selectTarget:(NSPopUpButton*)sender {
+    if (!_case || sender.indexOfSelectedItem < 0) return;
+    const auto index = static_cast<unsigned>(sender.indexOfSelectedItem);
+    if (index == _case->selectedTarget()) return;
     [self cancelMotion];
-    if (scene == localCaseScene) [self enterCase:1];
-    else [self enterBody];
+    _rendererActive = _inBody = NO;
+    _scanStage.hidden = NO;
+    _preview.image = _sourceImage.image = nil;
+    _sourceImage.accessibilityLabel = nil;
+    _canvasNote.hidden = YES;
+    _scanMessage.stringValue = @"";
+    try {
+        if (!_case->selectTarget(index) || !_case->checkAlignment())
+            throw std::runtime_error("The selected target could not be aligned to its source MRI.");
+        _crops = caseCrops(_case->volume());
+        _caseReview = [_caseReview reviewForSelectedTarget:*_case];
+        _reviewOutline.state = _caseReview.rejected ? NSControlStateValueOff : NSControlStateValueOn;
+        [self showCaseReviewState];
+    } catch (const std::exception& error) {
+        [self clearCasePresentation];
+        _scanMessage.stringValue = @"This target could not be opened.";
+        [self report:textFrom(error.what())];
+    }
+}
+
+- (void)showCaseReviewState {
+    _matchCase.hidden = _sceneNumber != localCaseScene;
+    _matchCase.title = _caseReview.matchesAppointment ? @"Recheck chart…" : @"Match chart…";
+    _reviewContour.hidden = NO;
+    _reviewContour.enabled = _caseReview.matchesAppointment;
+    _reviewNumbering.hidden = !_caseReview.requiresLumbarNumbering;
+    _reviewNumbering.enabled = _caseReview.matchesAppointment;
+    _source.stringValue = _caseReview.matchesAppointment
+        ? [NSString stringWithFormat:@"%@\n%@", _caseReview.sourceSummary, _caseReview.status]
+        : _caseReview.sourceSummary;
+    _source.toolTip = _source.stringValue;
+    if (_caseReview.canPresent) {
+        if (!_rendererActive) [self enterCase:2];
+        else if (_caseReview.requiresLumbarNumbering && !_inBody) [self showStep:_stageNumber];
+        [self layout];
+        return;
+    }
+
+    [self cancelMotion];
+    _rendererActive = NO;
+    _inBody = NO;
+    _scanStage.hidden = NO;
+    _bodyCard.hidden = _steps.hidden = _play.hidden = YES;
+    _preview.image = nil;
+    _sourceImage.image = nil;
+    _sourceImage.accessibilityLabel = nil;
+    _canvasNote.hidden = YES;
+    _scanMessage.stringValue = _caseReview.matchesAppointment ? @"" : _caseReview.status;
+    _heading.stringValue = _caseReview.matchesAppointment ? @"Source MRI · Review" : @"Presentation held";
+    _body.stringValue = _caseReview.matchesAppointment
+        ? (_caseReview.requiresLumbarNumbering
+            ? @"Review the contour in all three planes. Two readers independently confirm the vertebral level."
+            : @"Check the contour in all three planes. Record the decision and reviewed location.")
+        : @"";
+    [self setCaseControls:NO];
+    const BOOL matched = _caseReview.matchesAppointment;
+    _reviewOutline.hidden = _planes.hidden = _slider.hidden = _depth.hidden = !matched;
+    _sourceLeft.hidden = _sourceRight.hidden = _sourceImage.hidden = !matched;
+    _clinical.enabled = NO;
+    _fit.hidden = YES;
+    if (matched) {
+        _planes.selectedSegment = static_cast<int>(_sourcePlane);
+        [self changePlane:nil];
+    } else {
+        _depth.stringValue = @"";
+    }
+    [self layout];
+}
+
+- (void)refreshCaseReview {
+    if ([_caseReview refresh]) {
+        if (_caseReview.rejected) _reviewOutline.state = NSControlStateValueOff;
+        [self showCaseReviewState];
+    }
+}
+
+- (void)applicationDidBecomeActive:(NSNotification*)notification {
+    (void)notification;
+    [self refreshCaseReview];
+}
+
+- (void)matchCase:(id)sender {
+    (void)sender;
+    LFContourReview* review = _caseReview;
+    [review clearAppointment];
+    [self showCaseReviewState];
+    [review promptForAppointmentInWindow:_window completion:^(BOOL matched) {
+        if (self->_caseReview != review) return;
+        if (matched) self->_reviewOutline.state = review.rejected ? NSControlStateValueOff : NSControlStateValueOn;
+        [self showCaseReviewState];
+    }];
+}
+
+- (void)reviewContour:(id)sender {
+    (void)sender;
+    [self refreshCaseReview];
+    LFContourReview* review = _caseReview;
+    [review promptForDecisionInWindow:_window completion:^(BOOL saved) {
+        (void)saved;
+        if (self->_caseReview != review) return;
+        if (review.rejected) self->_reviewOutline.state = NSControlStateValueOff;
+        [self showCaseReviewState];
+    }];
+}
+
+- (void)reviewNumbering:(id)sender {
+    (void)sender;
+    [self refreshCaseReview];
+    if (!_case || !_caseReview.matchesAppointment) return;
+    LFContourReview* review = _caseReview;
+    [review promptForNumberingInWindow:_window scan:*_case completion:^{
+        if (self->_caseReview == review) [self showCaseReviewState];
+    }];
+}
+
+- (void)updateReviewSlice:(id)sender {
+    (void)sender;
+    if (!_caseReview.matchesAppointment || _caseReview.canPresent) return;
+    const Plane plane = _shot.plane;
+    const unsigned index = _slider.integerValue;
+    const BOOL outline = _reviewOutline.state == NSControlStateValueOn;
+    const auto data = _case->scanImage(plane, index, outline);
+    _sourceImage.image = caseMRIImage(data);
+    lf_bytes_drop(data.rgba);
+    setOrientation(_sourceLeft, _sourceRight, plane, true);
+    [self showSlicePosition:plane index:index];
+    _sourceImage.accessibilityLabel = _depth.stringValue;
+    if (outline && index == _case->findingSlice(plane)) [_caseReview inspectPlane:plane];
+}
+
+- (void)showSlicePosition:(Plane)plane index:(unsigned)index {
+    const char* orientation[] = {"R", "A", "S"};
+    _depth.stringValue = [NSString stringWithFormat:@"%u of %u · %s %.2f mm", index + 1, _case->sliceCount(plane),
+        orientation[CaseData::normal(plane)], _case->rasPosition(plane, index)];
+    _depth.toolTip = _depth.stringValue;
 }
 
 - (void)setStepLabels:(NSArray<NSString*>*)labels {
@@ -449,6 +681,7 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 }
 
 - (void)enterBody {
+    if (_case && !_caseReview.canPresent) return;
     if (_case) {
         if (!_portrait) _portrait = std::make_unique<Portrait>(_assets);
         if (!_inBody || !_bodyIsPortrait) _portrait->show(*_view);
@@ -457,6 +690,9 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     }
     _bodyIsPortrait = bool(_case);
     _inBody = true;
+    _rendererActive = YES;
+    _reviewOutline.hidden = YES;
+    _steps.hidden = _play.hidden = _fit.hidden = NO;
     _shot = {};
     _shot.pose = _bodyIsPortrait ? _portrait->overview() : _bodyAtlas->overview();
     [self setCaseControls:NO];
@@ -470,11 +706,9 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     const BodyFrame opening{_shot.pose, _skin.floatValue};
     if (_bodyIsPortrait) _portrait->apply(*_view, opening);
     else _bodyAtlas->apply(*_view, opening);
-    _source.stringValue = _bodyIsPortrait
-        ? @"Reference body · Visible Human Project\nCourtesy of the U.S. National Library of Medicine"
-        : @"Reference anatomy  ·  SPARC  ·  CC BY 4.0";
+    if (!_case) _source.stringValue = @"Reference anatomy · SPARC · CC BY 4.0";
     if (_case) {
-        _heading.stringValue = @"From the body to the finding";
+        _heading.stringValue = @"Reference body · Visible Human Project";
         _body.stringValue = _sceneNumber == 1 ? @"Start with a reference body, then see where the growth sits near the inner ear in this case."
             : @"Start with a reference body, then see where the growth sits beside the brain in this case.";
         [self setStepLabels:@[@"Body", @"Brain", @"Finding", @"Scan"]];
@@ -496,21 +730,27 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 }
 
 - (void)enterCase:(int)step {
+    if (!_caseReview.canPresent) return;
     _view->showCase(*_case);
+    _rendererActive = YES;
     _inBody = false;
-    _bodyCard.hidden = YES;
-    _source.stringValue = _sceneNumber == localCaseScene ? @"Local case" : @"Published example scan  ·  CC BY 4.0";
-    [self setStepLabels:_sceneNumber == localCaseScene ? @[@"Whole brain", @"Finding", @"Scan"]
+    _bodyCard.hidden = _reviewOutline.hidden = YES;
+    _steps.hidden = _play.hidden = _fit.hidden = NO;
+    NSString* anatomy = _caseReview.requiresLumbarNumbering ? @"Lumbar spine" : @"Whole brain";
+    [self setStepLabels:_sceneNumber == localCaseScene ? @[anatomy, @"Finding", @"Scan"]
         : @[@"Body", @"Brain", @"Finding", @"Scan"]];
     _lastSlice = -1.0f;
     _lastCut = false;
     _shot = caseShot(*_case, step);
+    if (step == 2) [self focusSourceSlice:_shot];
     [self showStep:step];
     [self applyShot];
 }
 
 - (void)loadAnatomy:(BOOL)cervical {
     loadReference(*_view, _assets, cervical);
+    _rendererActive = YES;
+    _steps.hidden = _play.hidden = _fit.hidden = NO;
     _inBody = false;
     _bodyCard.hidden = YES;
     _case.reset();
@@ -533,6 +773,8 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     if (!_photos) _photos = std::make_unique<PhotoAtlas>(_assets);
     [self cancelMotion];
     _photos->show(*_view);
+    _rendererActive = YES;
+    _steps.hidden = _play.hidden = _fit.hidden = NO;
     _case.reset();
     _sceneNumber = photoScene;
     _inBody = false;
@@ -593,7 +835,14 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     panel.canChooseDirectories = NO;
     [panel beginSheetModalForWindow:_window completionHandler:^(NSModalResponse result) {
         if (result != NSModalResponseOK) return;
-        if (![panel.URL.pathExtension.lowercaseString isEqualToString:@"lfcase"]) { [self report:@"Choose a prepared .lfcase file."]; return; }
+        [self clearCasePresentation];
+        self->_localPath.clear();
+        self->_sceneNumber = localCaseScene;
+        [self->_selector selectItemAtIndex:-1];
+        if (![panel.URL.pathExtension.lowercaseString isEqualToString:@"lfcase"]) {
+            self->_scanMessage.stringValue = @"Choose a prepared .lfcase file.";
+            return;
+        }
         try {
             std::filesystem::path path(panel.URL.fileSystemRepresentation);
             [self loadCase:path name:textFrom(path.stem().string()) scene:localCaseScene];
@@ -603,7 +852,11 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
                 self->_selector.lastItem.tag = 42;
             }
             [self->_selector selectItemWithTag:42];
-        } catch (const std::exception& error) { [self report:textFrom(error.what())]; }
+        } catch (const std::exception& error) {
+            [self clearCasePresentation];
+            self->_scanMessage.stringValue = @"This case could not be opened.";
+            [self report:textFrom(error.what())];
+        }
     }];
 }
 
@@ -612,15 +865,19 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     _stageNumber = step;
     _steps.selectedSegment = step + (_sceneNumber == localCaseScene ? 0 : 1);
     [self setCaseControls:step == 2];
-    _heading.stringValue = @[@"The whole brain", @"Where the growth sits", @"Source scan"][step];
+    NSString* anatomy = _caseReview.requiresLumbarNumbering ? @"The lumbar spine" : @"The whole brain";
+    NSString* finding = _caseReview.requiresLumbarNumbering
+        ? [NSString stringWithFormat:@"Finding at %@", _caseReview.numberingLevel] : @"Where the finding sits";
+    _heading.stringValue = @[anatomy, finding, @"Source MRI"][step];
     _body.stringValue = step == 0 ? @"This 3D model comes from the scan for this case. Turn it to see both sides."
         : step == 1 ? textFrom(_case->notes().overview)
-        : @"Move through the scan. The red area marks where the growth crosses each slice.";
+        : @"Move through the approved MRI. The red area marks where the finding crosses each slice.";
 }
 
 - (void)chooseShot:(id)sender {
     (void)sender;
-    if (!_view) return;
+    [self refreshCaseReview];
+    if (!_rendererActive) return;
     [self cancelMotion];
     const auto selected = _steps.selectedSegment;
     if (selected < 0) return;
@@ -638,7 +895,8 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
         _to = caseShot(*_case, step);
         [self showStep:step];
         if (step == 2) {
-            // Start on the matching MRI slice and interpolate only the camera.
+            // Keep the selected plane and start on its source slice before moving the camera.
+            [self focusSourceSlice:_to];
             _from.plane = _to.plane;
             _from.index = _to.index;
             _from.cut = _to.cut;
@@ -704,7 +962,8 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 
 - (void)play:(id)sender {
     (void)sender;
-    if (!_view) return;
+    [self refreshCaseReview];
+    if (!_rendererActive) return;
     const double now = NSProcessInfo.processInfo.systemUptime;
     const bool guided = _case || _sceneNumber == 3;
     if (_playing) {
@@ -742,7 +1001,7 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 
 - (void)fit:(id)sender {
     (void)sender;
-    if (!_view) return;
+    if (!_rendererActive) return;
     [self cancelMotion];
     if (_inBody) {
         [self enterBody];
@@ -756,7 +1015,7 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 }
 
 - (void)orbit:(NSEvent*)event {
-    if (!_view) return;
+    if (!_rendererActive) return;
     [self cancelMotion];
     _shot.pose.yaw -= event.deltaX * 0.008f;
     _shot.pose.pitch = std::clamp(_shot.pose.pitch + float(event.deltaY) * 0.008f, -1.45f, 1.45f);
@@ -765,7 +1024,7 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 }
 
 - (void)zoom:(NSEvent*)event {
-    if (!_view) return;
+    if (!_rendererActive) return;
     [self cancelMotion];
     _shot.pose.distance = std::clamp(_shot.pose.distance * std::exp(-float(event.scrollingDeltaY) * 0.008f),
         0.075f, _inBody ? 4.5f : 0.90f);
@@ -800,23 +1059,39 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     [self applyShot];
 }
 
+- (void)focusSourceSlice:(Shot&)shot {
+    shot.plane = _sourcePlane;
+    shot.index = _case->findingSlice(shot.plane);
+    shot.cut = true;
+    const std::array<float, 3> yaws{0.02f, -0.13f, 1.38f};
+    const std::array<float, 3> pitches{1.22f, 0.08f, 0.19f};
+    const auto plane = static_cast<unsigned>(shot.plane);
+    shot.pose.yaw = yaws.at(plane);
+    shot.pose.pitch = pitches.at(plane);
+}
+
 - (void)changePlane:(id)sender {
     (void)sender;
     if (!_case) return;
     [self cancelMotion];
-    _shot.plane = static_cast<Plane>(_planes.selectedSegment);
-    _shot.index = _case->findingSlice(_shot.plane);
-    _shot.cut = true;
-    const std::array<float, 3> yaws{0.02f, 0.24f, 1.38f};
-    const std::array<float, 3> pitches{1.22f, 0.15f, 0.19f};
-    _shot.pose.yaw = yaws[_planes.selectedSegment];
-    _shot.pose.pitch = pitches[_planes.selectedSegment];
+    _sourcePlane = static_cast<Plane>(_planes.selectedSegment);
+    [self focusSourceSlice:_shot];
+    if (!_rendererActive) {
+        _slider.maxValue = _case->sliceCount(_shot.plane) - 1;
+        _slider.integerValue = _shot.index;
+        [self updateReviewSlice:nil];
+        return;
+    }
     [self applyShot];
 }
 
 - (void)scrollSection:(id)sender {
     (void)sender;
     if (!_case && _sceneNumber != photoScene) return;
+    if (_case && !_rendererActive) {
+        [self updateReviewSlice:nil];
+        return;
+    }
     [self cancelMotion];
     if (_sceneNumber == photoScene) {
         const auto landmark = _photos->sectionLandmark(_slider.intValue);
@@ -835,7 +1110,7 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 }
 
 - (void)applyShot {
-    if (!_view) return;
+    if (!_rendererActive) return;
     _view->setPose(_shot.pose);
     _refreshFrames = 7;
     if (_sceneNumber == photoScene) {
@@ -880,16 +1155,20 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
         _cut.state = _shot.cut ? NSControlStateValueOn : NSControlStateValueOff;
         _slider.maxValue = _case->sliceCount(_shot.plane) - 1;
         _slider.floatValue = _shot.index;
-        _depth.stringValue = [NSString stringWithFormat:@"%u of %u", unsigned(std::lround(_shot.index)) + 1,
-            _case->sliceCount(_shot.plane)];
+        [self showSlicePosition:_shot.plane index:unsigned(std::lround(_shot.index))];
     }
 }
 
 - (void)frame:(id)callback {
     (void)callback;
-    if (!_view) return;
+    if (!_rendererActive && !_caseReview) return;
     try {
         const auto now = NSProcessInfo.processInfo.systemUptime;
+        if (_caseReview && now - _lastReviewCheck >= 1.0) {
+            _lastReviewCheck = now;
+            [self refreshCaseReview];
+        }
+        if (!_rendererActive) return;
         if (_playing) [self advancePlayback:now - _playStart];
         else if (_transition) {
             const auto time = (now - _transitionStart) / 1.65;
@@ -908,7 +1187,11 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
         CAMetalLayer* drawable = (CAMetalLayer*)_canvas.layer;
         const auto pixels = CGSizeMake(width, height);
         if (!CGSizeEqualToSize(drawable.drawableSize, pixels)) drawable.drawableSize = pixels;
-        if (_view->render(width, height)) --_refreshFrames;
+        if (_view->render(width, height)) {
+            --_refreshFrames;
+            _scanStage.hidden = YES;
+            _canvasNote.hidden = NO;
+        }
     } catch (const std::exception& error) {
         [self cancelMotion];
         _refreshFrames = 0;
@@ -982,7 +1265,8 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 
 - (void)exportSection:(id)sender {
     (void)sender;
-    if (!_case) return;
+    [self refreshCaseReview];
+    if (!_caseReview.canPresent) return;
     [self cancelMotion];
     _shot.index = std::round(_shot.index);
     [self applyShot];
@@ -992,6 +1276,8 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
     panel.nameFieldStringValue = @"LupaFrame-section.stl";
     [panel beginSheetModalForWindow:_window completionHandler:^(NSModalResponse result) {
         if (result != NSModalResponseOK) return;
+        [self refreshCaseReview];
+        if (!self->_caseReview.canPresent) return;
         try {
             self->_case->saveSection(panel.URL.fileSystemRepresentation, plane, index);
         } catch (const std::exception& error) { [self report:textFrom(error.what())]; }
@@ -1000,8 +1286,9 @@ constexpr int bodyScene = 4, photoScene = 5, localCaseScene = 6;
 
 - (void)clinician:(id)sender {
     (void)sender;
+    [self refreshCaseReview];
     const bool photograph = _sceneNumber == photoScene;
-    if (!_case && !photograph) return;
+    if (!_rendererActive || (!_case && !photograph)) return;
     [self cancelMotion];
     if (_inBody) [self enterCase:1];
     _shot.index = std::round(_shot.index);
@@ -1078,6 +1365,21 @@ int main(int argc, const char** argv) {
                 const auto mode = strcmp(argv[1], "--record") == 0 ? CaptureMode::Walkthrough
                     : strcmp(argv[1], "--record-film") == 0 ? CaptureMode::Film : CaptureMode::Benchmark;
                 return runBenchmark(NSBundle.mainBundle.resourcePath.fileSystemRepresentation, argv[2], mode);
+            } catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
+        }
+        if ((argc == 2 || argc == 3) && strcmp(argv[1], "--check-case-review") == 0) {
+            try {
+                return checkCaseReviews(NSBundle.mainBundle.resourcePath.fileSystemRepresentation, argc == 3 ? argv[2] : "");
+            } catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
+        }
+        if (argc == 5 && strcmp(argv[1], "--check-dated-case-review") == 0) {
+            try {
+                return checkDatedCaseReviews(argv[2], argv[3], argv[4]);
+            } catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
+        }
+        if (argc == 5 && strcmp(argv[1], "--check-lumbar-review") == 0) {
+            try {
+                return checkLumbarReviews(argv[2], argv[3], argv[4]);
             } catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
         }
         if (argc == 3 && strcmp(argv[1], "--check-procedure") == 0) {

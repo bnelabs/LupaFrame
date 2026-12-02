@@ -16,7 +16,9 @@ const USAGE: &str = "lupa-prepare nifti IMAGE LABEL METADATA OUTPUT.lfcase [BRAI
                      lupa-prepare import-rtstruct SERIES RTSTRUCT ROI_NUMBER OUTPUT.lfcase BRAIN_MASK\n\
                      lupa-prepare preview-mri SERIES OUTPUT.lfmri.gz\n\
                      lupa-prepare list-dicom-seg SERIES LESION_SEG BRAIN_SEG\n\
-                     lupa-prepare import-dicom-seg SERIES LESION_SEG LESION_NUMBER BRAIN_SEG BRAIN_NUMBER OUTPUT.lfcase [--from-pacs]";
+                     lupa-prepare import-dicom-seg SERIES LESION_SEG LESION_NUMBER BRAIN_SEG BRAIN_NUMBER OUTPUT.lfcase [--from-pacs]\n\
+                     lupa-prepare targets REVIEWED_TARGETS.json OUTPUT.lfcase TARGET_ID TARGET.lfcase [TARGET_ID TARGET.lfcase ...]\n\
+                     lupa-prepare lumbar DIAGNOSTIC.lfcase OUTPUT.lfcase [NUMBERING_MRI_SERIES]";
 
 struct Scratch(PathBuf);
 
@@ -52,24 +54,63 @@ fn python(script: &str, args: &[&OsStr]) -> Result<(), Box<dyn Error>> {
     } else {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools")
     };
-    let bundled_python = resources.join("scan-python/bin/python3");
-    let mut command = if bundled_python.is_file() {
-        let mut command = Command::new(bundled_python);
-        command.arg("-I");
+    let runtime = resources.join("scan-python");
+    let packaged_python = resources.join("../MacOS/scan-python3");
+    let developer_python = runtime.join("bin/python3");
+    let mut command = if packaged_python.is_file() {
+        let mut command = Command::new(packaged_python);
+        command
+            .env_clear()
+            .env("PYTHONHOME", &runtime)
+            .env("PYTHONPATH", resources.join("../Frameworks"))
+            .args(["-P", "-s", "-B", "-X", "utf8"])
+            .arg(directory.join("run-packaged-preparation.py"));
+        command
+    } else if developer_python.is_file() {
+        let mut command = Command::new(developer_python);
+        command.args(["-I", "-B"]);
         command
     } else {
-        Command::new(std::env::var_os("LUPAFRAME_PREP_PYTHON").unwrap_or_else(|| "python3".into()))
+        let mut command = Command::new(
+            std::env::var_os("LUPAFRAME_PREP_PYTHON").unwrap_or_else(|| "python3".into()),
+        );
+        command.arg("-B");
+        command
     };
-    let status = command
-        .arg("-B")
-        .arg(directory.join(script))
-        .args(args)
-        .status()?;
+    let status = command.arg(directory.join(script)).args(args).status()?;
     if status.success() {
         Ok(())
     } else {
         Err(format!("{script} ended before the case was prepared.").into())
     }
+}
+
+fn publish_case(
+    output: &Path,
+    generate: impl FnOnce(&Path) -> Result<(), Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    if output.extension().and_then(|ext| ext.to_str()) != Some("lfcase") {
+        return Err("Choose an output filename ending in .lfcase.".into());
+    }
+    if output.exists() {
+        return Err("Choose an output filename that is unused.".into());
+    }
+    let parent = output
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let staging = Scratch::new_in(parent)?;
+    let bundle = staging.0.join("case.lfcase");
+    generate(&bundle)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&bundle, fs::Permissions::from_mode(0o600))?;
+    }
+    fs::File::open(&bundle)?.sync_all()?;
+    fs::hard_link(bundle, output)?;
+    println!("Case prepared.");
+    Ok(())
 }
 
 fn prepare() -> Result<(), Box<dyn Error>> {
@@ -79,11 +120,55 @@ fn prepare() -> Result<(), Box<dyn Error>> {
         println!("{USAGE}");
         return Ok(());
     }
+    if mode == "targets" && args.len() >= 3 && (args.len() - 3).is_multiple_of(2) {
+        return publish_case(Path::new(&args[2]), |output| {
+            let roster = fs::read(&args[1])?;
+            let candidates = args[3..]
+                .chunks_exact(2)
+                .map(|pair| {
+                    let id = pair[0].to_str().ok_or("The target ID must be UTF-8.")?;
+                    Ok::<_, Box<dyn Error>>((id.to_owned(), fs::read(&pair[1])?))
+                })
+                .collect::<Result<_, _>>()?;
+            fs::write(output, lupa_case::targets::pack(&roster, candidates)?)?;
+            Ok(())
+        });
+    }
     if mode == "preview-mri" && args.len() == 3 {
         return python(
             "dicom_pair.py",
             &[OsStr::new("preview-mri"), &args[1], &args[2]],
         );
+    }
+    if mode == "lumbar" && matches!(args.len(), 3 | 4) {
+        return publish_case(Path::new(&args[2]), |bundle| {
+            let diagnostic = fs::read(&args[1])?;
+            let reference = if let Some(series) = args.get(3) {
+                let folder = bundle
+                    .parent()
+                    .ok_or("The case staging folder is missing.")?;
+                let metadata = folder.join("numbering.json");
+                let preview = folder.join("numbering.lfmri.gz");
+                python(
+                    "dicom_pair.py",
+                    &[
+                        OsStr::new("preview-mri"),
+                        series,
+                        preview.as_os_str(),
+                        OsStr::new("--source-metadata"),
+                        metadata.as_os_str(),
+                    ],
+                )?;
+                Some((fs::read(metadata)?, fs::read(preview)?))
+            } else {
+                None
+            };
+            let reference = reference
+                .as_ref()
+                .map(|(meta, preview)| (meta.as_slice(), preview.as_slice()));
+            fs::write(bundle, lupa_case::lumbar::pack(&diagnostic, reference)?)?;
+            Ok(())
+        });
     }
     if mode == "list-rtstruct" && args.len() == 3 {
         return python(
@@ -194,48 +279,28 @@ fn prepare() -> Result<(), Box<dyn Error>> {
         }
         _ => return Err(USAGE.into()),
     };
-    let output = Path::new(output);
-    if output.extension().and_then(|ext| ext.to_str()) != Some("lfcase") {
-        return Err("Choose an output filename ending in .lfcase.".into());
-    }
-    if output.exists() {
-        return Err("Choose an output filename that is unused.".into());
-    }
-    let parent = output
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let staging = Scratch::new_in(parent)?;
     let prepared = temp.join("prepared");
-    let bundle = staging.0.join("case.lfcase");
-    let mut command = vec![
-        image.as_os_str(),
-        label.as_os_str(),
-        prepared.as_os_str(),
-        OsStr::new("--metadata"),
-        metadata,
-        OsStr::new("--bundle"),
-        bundle.as_os_str(),
-    ];
-    if let Some(brain) = &brain {
-        command.extend([OsStr::new("--brain-mask"), brain.as_os_str()]);
-    }
-    if matches!(mode, "import-rtstruct" | "import-dicom-seg") {
-        command.push(OsStr::new("--preserve-scan"));
-    }
-    if mode == "import-dicom-seg" {
-        command.push(OsStr::new("--registered-labels"));
-    }
-    python("prepare_case.py", &command)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&bundle, fs::Permissions::from_mode(0o600))?;
-    }
-    fs::File::open(&bundle)?.sync_all()?;
-    fs::hard_link(bundle, output)?;
-    println!("Case prepared.");
-    Ok(())
+    publish_case(Path::new(output), |bundle| {
+        let mut command = vec![
+            image.as_os_str(),
+            label.as_os_str(),
+            prepared.as_os_str(),
+            OsStr::new("--metadata"),
+            metadata,
+            OsStr::new("--bundle"),
+            bundle.as_os_str(),
+        ];
+        if let Some(brain) = &brain {
+            command.extend([OsStr::new("--brain-mask"), brain.as_os_str()]);
+        }
+        if matches!(mode, "import-rtstruct" | "import-dicom-seg") {
+            command.push(OsStr::new("--preserve-scan"));
+        }
+        if mode == "import-dicom-seg" {
+            command.push(OsStr::new("--registered-labels"));
+        }
+        python("prepare_case.py", &command)
+    })
 }
 
 fn main() {
