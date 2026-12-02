@@ -43,9 +43,29 @@ add_custom_command(OUTPUT "${studio}/studio_ibl.ktx"
     COMMAND "${FILAMENT_ROOT}/bin/cmgen" --quiet --format=ktx --size=128 --deploy=${studio} "${studio}/studio.hdr"
     DEPENDS lupa_studio_light VERBATIM)
 add_custom_target(lupa_materials DEPENDS ${compiled_materials} "${studio}/studio_ibl.ktx")
+
+set(icon_source "${CMAKE_CURRENT_SOURCE_DIR}/assets/lupaframe-icon.svg")
+set(icon_set "${CMAKE_CURRENT_BINARY_DIR}/LupaFrame.iconset")
+set(app_icon "${CMAKE_CURRENT_BINARY_DIR}/LupaFrame.icns")
+set(icon_commands)
+foreach(size 16 32 128 256 512)
+    math(EXPR retina "${size} * 2")
+    list(APPEND icon_commands
+        COMMAND /usr/bin/sips -s format png -z ${size} ${size} "${icon_source}"
+            --out "${icon_set}/icon_${size}x${size}.png"
+        COMMAND /usr/bin/sips -s format png -z ${retina} ${retina} "${icon_source}"
+            --out "${icon_set}/icon_${size}x${size}@2x.png")
+endforeach()
+add_custom_command(OUTPUT "${app_icon}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${icon_set}"
+    ${icon_commands}
+    COMMAND /usr/bin/iconutil -c icns -o "${app_icon}" "${icon_set}"
+    DEPENDS "${icon_source}" VERBATIM)
+set_source_files_properties("${app_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+
 add_executable(LupaFrame MACOSX_BUNDLE MacMain.mm AnatomyView.cpp CaseData.cpp Walkthrough.cpp Reference.cpp
     BodyAtlas.cpp PhotoAtlas.cpp Portrait.cpp Benchmark.cpp ProcedureScene.cpp ProcedureWindow.mm ProcedureLibrary.mm
-    ContourReview.mm CaseReviewCheck.mm)
+    ContourReview.mm CaseReviewCheck.mm "${app_icon}")
 add_dependencies(LupaFrame lupa_materials)
 target_include_directories(LupaFrame SYSTEM PRIVATE "${FILAMENT_ROOT}/include")
 target_compile_options(LupaFrame PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
@@ -56,6 +76,7 @@ foreach(framework Cocoa AVFoundation AVKit CoreMedia QuartzCore Metal MetalKit C
 endforeach()
 target_link_options(LupaFrame PRIVATE "LINKER:-dead_strip")
 set_target_properties(LupaFrame PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME LupaFrame
+    MACOSX_BUNDLE_ICON_FILE LupaFrame.icns
     MACOSX_BUNDLE_GUI_IDENTIFIER org.lupaframe.consult MACOSX_BUNDLE_SHORT_VERSION_STRING 0.1)
 
 set(resources "$<TARGET_BUNDLE_CONTENT_DIR:LupaFrame>/Resources")

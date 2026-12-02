@@ -21,6 +21,9 @@ NSColor* color(unsigned rgb) {
 NSColor* ink() { return color(0xeff3f4); }
 NSColor* muted() { return color(0xaebfc2); }
 NSColor* accent() { return color(0x8adace); }
+NSColor* workbenchInk() { return color(0x162927); }
+NSColor* workbenchMuted() { return color(0x465e58); }
+NSColor* workbenchAccent() { return color(0x005c50); }
 
 void background(NSView* view, unsigned rgb, CGFloat radius = 0) {
     view.wantsLayer = YES;
@@ -293,6 +296,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 
 - (CALayer*)makeBackingLayer {
     auto* layer = [CAMetalLayer layer];
+    layer.backgroundColor = color(0x060a0c).CGColor;
     layer.framebufferOnly = YES;
     layer.presentsWithTransaction = NO;
     return layer;
@@ -481,11 +485,17 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     NSPopUpButton* _targetPicker;
     NSTextField* _caseSummary;
     NSTextField* _contourReviewStatus;
+    NSTextField* _mriPaneTitle;
+    NSView* _findingPane;
+    NSTextField* _findingPaneTitle;
+    NSView* _findingPlaceholder;
+    NSTextField* _findingState;
+    NSTextField* _findingGuidance;
+    NSButton* _findingAction;
     LFContourReview* _caseReview;
     LFContourReview* _filmReview;
     NSTimer* _reviewPoll;
     NSButton* _compareFollowup;
-    NSTextField* _preoperativeLabel;
     NSTextField* _followupLabel;
     LibraryScanView* _followupSlice;
     std::unique_ptr<LfFollowup, FollowupDrop> _followup;
@@ -526,7 +536,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _headerRule.boxType = NSBoxSeparator;
     _brand = label(@"LupaFrame", 14, accent(), NSFontWeightSemibold);
     _heading = label(@"Case workspace", 22, ink(), NSFontWeightSemibold);
-    _scope = label(@"Neurosurgery & neurology", 13, muted());
+    _scope = label(@"Find it together.", 13, muted());
     _pacsSearch = [NSButton buttonWithTitle:@"Open from PACS…" target:self action:@selector(findPacsSeries:)];
     _pacsSearch.bezelColor = accent();
     _scanSources = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
@@ -1779,26 +1789,79 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     [self inspectMriWithTitle:caseTitle source:nil backToStudy:nil];
 }
 
+- (void)addWorkbenchPanesTo:(NSView*)content {
+    constexpr CGFloat margin = 22, gap = 14, bottom = 55, top = 151;
+    const CGFloat width = NSWidth(content.bounds) - 2 * margin - gap;
+    const CGFloat height = NSHeight(content.bounds) - top - bottom;
+    const CGFloat mriWidth = std::floor(width * 0.54);
+    const CGFloat findingWidth = width - mriWidth;
+    auto* mriPane = [[NSView alloc] initWithFrame:NSMakeRect(margin, bottom, mriWidth, height)];
+    _findingPane = [[NSView alloc] initWithFrame:NSMakeRect(margin + mriWidth + gap, bottom, findingWidth, height)];
+    for (NSView* pane in @[mriPane, _findingPane]) {
+        background(pane, 0xffffff, 9);
+        pane.layer.borderWidth = 1;
+        pane.layer.borderColor = color(0xd5dfd9).CGColor;
+        [content addSubview:pane];
+    }
+
+    _mriPaneTitle = label(@"Source MRI", 16, workbenchInk(), NSFontWeightSemibold);
+    _mriPaneTitle.frame = NSMakeRect(12, height - 35, mriWidth - 230, 22);
+    _planes.frame = NSMakeRect(mriWidth - 214, height - 37, 203, 28);
+    _slice.frame = NSMakeRect(1, 68, mriWidth - 2, height - 110);
+    _outline.frame = NSMakeRect(11, 41, 131, 22);
+    _slider.frame = NSMakeRect(145, 41, mriWidth - 157, 22);
+    _sliceInfo.frame = NSMakeRect(12, 13, mriWidth - 166, 18);
+    _sliceInfo.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightMedium];
+    _sliceInfo.textColor = workbenchAccent();
+    _focusButton.frame = NSMakeRect(mriWidth - 147, 7, 135, 29);
+    for (NSView* view in @[_mriPaneTitle, _planes, _slice, _outline, _slider, _sliceInfo, _focusButton]) {
+        [view removeFromSuperview];
+        [mriPane addSubview:view];
+    }
+
+    _findingPaneTitle = label(@"3D finding", 16, workbenchInk(), NSFontWeightSemibold);
+    _findingPaneTitle.frame = NSMakeRect(12, height - 35, findingWidth - 216, 22);
+    [_findingPane addSubview:_findingPaneTitle];
+    _findingPlaceholder = [[NSView alloc] initWithFrame:NSMakeRect(1, 1, findingWidth - 2, height - 43)];
+    background(_findingPlaceholder, 0xf0f4ee, 7);
+    const CGFloat bodyWidth = std::min(findingWidth - 38, 319.0);
+    const CGFloat center = NSMidY(_findingPlaceholder.bounds);
+    const CGFloat inset = (NSWidth(_findingPlaceholder.bounds) - bodyWidth) * 0.5;
+    _findingState = label(@"", 21, workbenchInk(), NSFontWeightSemibold);
+    _findingState.alignment = NSTextAlignmentCenter;
+    _findingState.frame = NSMakeRect(inset, center + 35, bodyWidth, 29);
+    _findingGuidance = [NSTextField wrappingLabelWithString:@""];
+    _findingGuidance.textColor = workbenchMuted();
+    _findingGuidance.font = [NSFont systemFontOfSize:14];
+    _findingGuidance.alignment = NSTextAlignmentCenter;
+    _findingGuidance.frame = NSMakeRect(inset, center - 17, bodyWidth, 49);
+    _findingAction = [NSButton buttonWithTitle:@"" target:self action:nil];
+    _findingAction.frame = NSMakeRect((findingWidth - 190) * 0.5, center - 58, 188, 31);
+    _findingAction.bezelColor = workbenchAccent();
+    for (NSView* view in @[_findingState, _findingGuidance, _findingAction]) [_findingPlaceholder addSubview:view];
+    [_findingPane addSubview:_findingPlaceholder];
+}
+
 - (void)inspectMriWithTitle:(NSString*)caseTitle source:(NSString*)sourceDescription
                 backToStudy:(void (^)(void))backToStudy {
+    const BOOL preview = _mriPreview != nullptr;
     const CGFloat width = std::min(1050.0, _window.contentView.bounds.size.width - 40);
     const CGFloat height = std::min(720.0, _window.contentView.bounds.size.height + 20);
     _sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, width, height)
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     _sheet.releasedWhenClosed = NO;
     _sheet.title = caseTitle;
-    _sheet.appearance = _window.appearance;
+    _sheet.appearance = preview ? _window.appearance : [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     auto* content = _sheet.contentView;
-    background(content, 0x151c20);
+    background(content, preview ? 0x151c20 : 0xf8faf7);
 
-    const BOOL preview = _mriPreview != nullptr;
     const BOOL hasTargets = !preview && _scan->targetCount() > 1;
     const BOOL lumbar = !preview && _scan->requiresLumbarNumbering();
     if (!preview) _caseReview = [[LFContourReview alloc] initWithScan:*_scan example:_localScanTitle == nil];
     NSURL* followupURL = !preview && !_localScanTitle && _loadedCase ?
         referenceAsset(_loadedCase, @"followup", @"lfmri.gz") : nil;
-    auto* title = label(caseTitle, 23, ink(), NSFontWeightSemibold);
-    title.frame = NSMakeRect(22, height - 48, width - (preview ? 44 : (hasTargets || lumbar) ? 675 : 513), 31);
+    auto* title = label(caseTitle, preview ? 23 : 29, preview ? ink() : workbenchInk(), NSFontWeightSemibold);
+    title.frame = NSMakeRect(22, height - (preview ? 48 : 54), width - 44, preview ? 31 : 38);
     title.lineBreakMode = NSLineBreakByTruncatingTail;
     title.toolTip = caseTitle;
     [self addScanControlsTo:content compact:NO];
@@ -1827,23 +1890,24 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         }];
         return;
     }
+    [self addWorkbenchPanesTo:content];
     const auto notes = _scan->notes();
     _caseSummary = [NSTextField wrappingLabelWithString:@""];
-    _caseSummary.font = [NSFont systemFontOfSize:12];
-    _caseSummary.textColor = muted();
+    _caseSummary.font = [NSFont systemFontOfSize:13];
+    _caseSummary.textColor = workbenchMuted();
     _caseSummary.maximumNumberOfLines = 3;
-    _caseSummary.frame = NSMakeRect(22, height - 111, width - 362, 59);
+    _caseSummary.frame = NSMakeRect(22, height - 110, width - 369, 54);
     [content addSubview:_caseSummary];
 
     _showAnatomy = [NSButton buttonWithTitle:@"Show 3D" target:self action:@selector(toggleAnatomy:)];
-    _showAnatomy.frame = NSMakeRect(width - 150, height - 48, 128, 29);
-    _reviewContour = [NSButton buttonWithTitle:@"Contour review…" target:self action:@selector(reviewContour:)];
-    _reviewContour.frame = NSMakeRect(width - 305, height - 48, 147, 29);
+    _showAnatomy.frame = NSMakeRect(width - 124, height - 142, 102, 29);
+    _reviewContour = [NSButton buttonWithTitle:@"Review contour…" target:self action:@selector(reviewContour:)];
+    _reviewContour.frame = NSMakeRect(width - 277, height - 142, 145, 29);
     [content addSubview:_showAnatomy];
     [content addSubview:_reviewContour];
 
     if (hasTargets) {
-        _targetPicker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(width - 643, height - 48, 158, 29) pullsDown:NO];
+        _targetPicker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(22, height - 142, 175, 29) pullsDown:NO];
         _targetPicker.target = self;
         _targetPicker.action = @selector(selectTarget:);
         populateTargetPicker(_targetPicker, *_scan);
@@ -1851,31 +1915,31 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     }
     if (lumbar) {
         _reviewNumbering = [NSButton buttonWithTitle:@"Review vertebral level…" target:self action:@selector(reviewNumbering:)];
-        _reviewNumbering.frame = NSMakeRect(width - 643, height - 48, 158, 29);
+        _reviewNumbering.frame = NSMakeRect(width - 630, height - 142, 176, 29);
         [content addSubview:_reviewNumbering];
     }
     if (_localScanTitle) {
         _matchCase = [NSButton buttonWithTitle:@"Match appointment…" target:self action:@selector(matchCase:)];
-        _matchCase.frame = NSMakeRect(width - 479, height - 48, 166, 29);
+        _matchCase.frame = NSMakeRect(width - 446, height - 142, 161, 29);
         [content addSubview:_matchCase];
     }
     if (followupURL) {
         _compareFollowup = [NSButton buttonWithTitle:@"Compare follow-up" target:self action:@selector(toggleFollowup:)];
-        _compareFollowup.frame = NSMakeRect(width - 479, height - 48, 166, 29);
+        _compareFollowup.frame = NSMakeRect(width - 446, height - 142, 161, 29);
         _compareFollowup.toolTip = @"Compare registered MRI at the same slice position";
         [content addSubview:_compareFollowup];
     }
     _contourReviewStatus = [NSTextField wrappingLabelWithString:@""];
-    _contourReviewStatus.textColor = accent();
-    _contourReviewStatus.font = [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
+    _contourReviewStatus.textColor = workbenchAccent();
+    _contourReviewStatus.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
     _contourReviewStatus.alignment = NSTextAlignmentRight;
-    _contourReviewStatus.frame = NSMakeRect(width - 330, height - 102, 308, 50);
+    _contourReviewStatus.frame = NSMakeRect(width - 320, height - 105, 298, 49);
     [content addSubview:_contourReviewStatus];
 
     const BOOL hasRegisteredReview = !_localScanTitle && !_casePicker.hidden && _resectionURL;
     auto* attribution = [NSMutableAttributedString new];
     NSURL* sourceURL = notes.sourceUrl.len ? [NSURL URLWithString:nsString(notes.sourceUrl)] : nil;
-    paragraph(attribution, nsString(notes.collection), 12, NSFontWeightMedium, accent(), 0, sourceURL);
+    paragraph(attribution, nsString(notes.collection), 12, NSFontWeightMedium, workbenchAccent(), 0, sourceURL);
     auto* source = [[NSTextView alloc] initWithFrame:NSMakeRect(22, 20, width - (hasRegisteredReview ? 293 : 142), 19)];
     source.toolTip = nsString(notes.preparation);
     source.editable = NO;
@@ -1883,7 +1947,8 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     source.drawsBackground = NO;
     source.textContainer.lineFragmentPadding = 0;
     source.textContainerInset = NSMakeSize(0, 0);
-    source.linkTextAttributes = _detail.linkTextAttributes;
+    source.linkTextAttributes = @{NSForegroundColorAttributeName: workbenchAccent(),
+                                  NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle)};
     [source.textStorage setAttributedString:attribution];
     [content addSubview:source];
 
@@ -1923,16 +1988,25 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 - (void)updateReviewControls {
     const BOOL matched = _caseReview.matchesAppointment;
     const BOOL approved = _caseReview.canPresent;
-    if (_anatomyPanel && !approved) [self toggleAnatomy:nil];
+    if (_anatomyPanel && !approved) {
+        [self closeAnatomy];
+        _showAnatomy.title = @"Show 3D";
+    }
+    const BOOL rendererUnavailable = [_showAnatomy.title isEqual:@"3D unavailable"];
     _caseSummary.stringValue = _caseReview.sourceSummary;
     _caseSummary.toolTip = _caseSummary.stringValue;
     _contourReviewStatus.stringValue = _caseReview.status;
     _contourReviewStatus.toolTip = _contourReviewStatus.stringValue;
+    _contourReviewStatus.textColor = approved ? workbenchAccent() : color(0x774308);
     _matchCase.title = matched ? @"Recheck appointment…" : @"Match appointment…";
-    _showAnatomy.enabled = approved && ![_showAnatomy.title isEqual:@"3D unavailable"];
+    _matchCase.hidden = !matched;
+    _showAnatomy.hidden = !_anatomyPanel;
+    _showAnatomy.enabled = approved;
     _reviewResection.enabled = approved;
     _reviewContour.enabled = matched;
+    _reviewContour.hidden = !matched || (!approved && !_followupSlice);
     _reviewNumbering.enabled = matched;
+    _reviewNumbering.hidden = !matched;
     if (_anatomy && _caseReview.requiresLumbarNumbering)
         _anatomy.accessibilityLabel = [NSString stringWithFormat:@"Scan-derived lumbar spine and finding at %@",
             _caseReview.numberingLevel];
@@ -1940,6 +2014,35 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     if (!matched) {
         [_slice clearScan];
         _sliceInfo.stringValue = @"";
+    }
+    _findingPlaceholder.hidden = _anatomyPanel || _followupSlice;
+    if (_findingPlaceholder.hidden) return;
+    _findingAction.hidden = NO;
+    if (!matched) {
+        _findingState.stringValue = @"Match this scan to the chart";
+        _findingGuidance.stringValue = @"Confirm the case ID and MRI date to open the source MRI.";
+        _findingAction.title = @"Match appointment…";
+        _findingAction.action = @selector(matchCase:);
+    } else if (!approved) {
+        _findingState.stringValue = _caseReview.rejected ? @"Contour rejected" : @"Review required";
+        if (_caseReview.rejected) {
+            _findingGuidance.stringValue = @"For a new review, turn on Contour outline and check each MRI plane.";
+        } else {
+            _findingGuidance.stringValue = _caseReview.requiresLumbarNumbering
+                ? @"Check the contour and confirm the vertebral level with two readers before opening 3D."
+                : @"Check the outline in all three MRI planes and record the reviewed side to open 3D.";
+        }
+        _findingAction.title = @"Review contour…";
+        _findingAction.action = @selector(reviewContour:);
+    } else if (rendererUnavailable) {
+        _findingState.stringValue = @"3D unavailable";
+        _findingGuidance.stringValue = @"You can still inspect the source MRI.";
+        _findingAction.hidden = YES;
+    } else {
+        _findingState.stringValue = @"Contour reviewed";
+        _findingGuidance.stringValue = @"Open the finding in 3D. The source MRI stays in view.";
+        _findingAction.title = @"Show 3D";
+        _findingAction.action = @selector(toggleAnatomy:);
     }
 }
 
@@ -2008,58 +2111,51 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
 
 - (void)toggleAnatomy:(id)sender {
     (void)sender;
+    (void)sender;
     if (!_anatomyPanel) {
         [self refreshCaseReview];
         if (!_caseReview.canPresent) return;
         [self changePlane:nil];
     }
     if (_followupSlice) [self closeFollowupComparison];
-    auto* content = _sheet.contentView;
-    const CGFloat width = NSWidth(content.bounds);
-    const CGFloat height = NSHeight(content.bounds);
     const BOOL show = _anatomyPanel == nil;
-    const CGFloat margin = 22;
-    const CGFloat gap = 18;
-    const CGFloat paneWidth = show ? std::floor((width - margin * 2 - gap) * 0.5) : width - margin * 2;
     if (show) {
-        _anatomyPanel = [[NSView alloc] initWithFrame:NSMakeRect(margin + paneWidth + gap, 58, paneWidth, height - 177)];
-        const CGFloat paneHeight = NSHeight(_anatomyPanel.bounds);
-        background(_anatomyPanel, 0x192226, 8);
+        const NSRect bounds = _findingPane.bounds;
+        const CGFloat paneWidth = NSWidth(bounds);
+        const CGFloat paneHeight = NSHeight(bounds);
+        _anatomyPanel = [[NSView alloc] initWithFrame:bounds];
         _anatomyMode = [NSSegmentedControl segmentedControlWithLabels:@[@"Translucent", @"Linked slice"]
             trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changeAnatomyMode:)];
         _anatomyMode.accessibilityLabel = @"3D anatomy mode";
         _anatomyMode.selectedSegment = 0;
-        _anatomyMode.frame = NSMakeRect(12, paneHeight - 41, paneWidth - 24, 29);
-        auto* hint = label(@"Drag to rotate · Scroll to zoom", 12, muted());
-        hint.frame = NSMakeRect(12, 6, paneWidth - 160, 20);
+        _anatomyMode.frame = NSMakeRect(paneWidth - 214, paneHeight - 37, 203, 28);
+        auto* hint = label(@"Drag to rotate · Scroll to zoom", 12, workbenchMuted());
+        hint.frame = NSMakeRect(12, 22, paneWidth - 168, 22);
         auto* scan = [NSButton buttonWithTitle:@"Finding → Scan" target:self action:@selector(findingToScan:)];
-        scan.frame = NSMakeRect(paneWidth - 142, 2, 132, 28);
-        _anatomy = [[LibraryAnatomyView alloc] initWithFrame:NSMakeRect(0, 32, paneWidth, paneHeight - 80)];
+        scan.frame = NSMakeRect(paneWidth - 146, 16, 134, 31);
+        scan.bezelColor = workbenchAccent();
+        scan.accessibilityLabel = @"Finding to Scan";
+        _anatomy = [[LibraryAnatomyView alloc] initWithFrame:NSMakeRect(1, 68, paneWidth - 2, paneHeight - 110)];
         _anatomy.accessibilityElement = YES;
         _anatomy.accessibilityRole = NSAccessibilityImageRole;
         _anatomy.accessibilityLabel = _caseReview.requiresLumbarNumbering
             ? [NSString stringWithFormat:@"Scan-derived lumbar spine and finding at %@", _caseReview.numberingLevel]
             : @"Translucent scan-derived brain and tumor";
         for (NSView* view in @[_anatomyMode, _anatomy, hint, scan]) [_anatomyPanel addSubview:view];
-        [content addSubview:_anatomyPanel];
+        [_findingPane addSubview:_anatomyPanel];
         try {
             [_anatomy showCase:*_scan];
         } catch (const std::exception&) {
             [self closeAnatomy];
             _showAnatomy.title = @"3D unavailable";
-            _showAnatomy.enabled = NO;
+            [self updateReviewControls];
             return;
         }
     } else {
         [self closeAnatomy];
     }
     _showAnatomy.title = show ? @"Hide 3D" : @"Show 3D";
-    _outline.frame = NSMakeRect(show ? margin : 281, height - (show ? 177 : 144), 155, 22);
-    _focusButton.frame = NSMakeRect(show ? margin + paneWidth - 168 : width - 321,
-                                     height - (show ? 180 : 148), show ? 168 : 180, 29);
-    _slice.frame = NSMakeRect(margin, 112, paneWidth, height - (show ? 307 : 268));
-    _slider.frame = NSMakeRect(margin, 82, paneWidth, 22);
-    _sliceInfo.frame = NSMakeRect(margin, 58, paneWidth, 19);
+    [self updateReviewControls];
 }
 
 - (void)findingToScan:(id)sender {
@@ -2068,6 +2164,7 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     if (!_caseReview.canPresent || !_anatomyMode) return;
     _anatomyMode.selectedSegment = 1;
     [self changePlane:nil];
+    [_sheet makeFirstResponder:_planes];
 }
 
 - (void)toggleFollowup:(id)sender {
@@ -2087,39 +2184,36 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
         return;
     }
     if (_anatomyPanel) [self toggleAnatomy:nil];
-    auto* content = _sheet.contentView;
-    const CGFloat width = NSWidth(content.bounds);
-    const CGFloat height = NSHeight(content.bounds);
-    const CGFloat margin = 22.0;
-    const CGFloat gap = 18.0;
-    const CGFloat paneWidth = std::floor((width - 2 * margin - gap) * 0.5);
-    const CGFloat right = margin + paneWidth + gap;
-    _slice.frame = NSMakeRect(margin, 112, paneWidth, height - 300);
-    _followupSlice = [[LibraryScanView alloc] initWithFrame:NSMakeRect(right, 112, paneWidth, height - 300)];
+    const NSRect bounds = _findingPane.bounds;
+    NSRect frame = _slice.frame;
+    frame.size.width = NSWidth(bounds) - 2;
+    _followupSlice = [[LibraryScanView alloc] initWithFrame:frame];
     _followupSlice.accessibilityElement = YES;
     _followupSlice.accessibilityRole = NSAccessibilityImageRole;
-    _preoperativeLabel = label(@"Preoperative MRI", 13, ink(), NSFontWeightSemibold);
-    _preoperativeLabel.frame = NSMakeRect(margin, height - 181, paneWidth, 20);
+    _mriPaneTitle.stringValue = @"Preoperative MRI";
+    _findingPaneTitle.hidden = YES;
     NSString* timepoint = [NSString stringWithFormat:@"Follow-up MRI · %u days after surgery",
                            lf_followup_days(_followup.get())];
-    _followupLabel = label(timepoint, 13, ink(), NSFontWeightSemibold);
-    _followupLabel.frame = NSMakeRect(right, height - 181, paneWidth, 20);
+    _followupLabel = label(timepoint, 15, workbenchInk(), NSFontWeightSemibold);
+    _followupLabel.frame = NSMakeRect(12, NSHeight(bounds) - 35, NSWidth(bounds) - 24, 22);
     _followupLabel.toolTip = @"Rigidly aligned to the preoperative MRI. Each scan uses its own display window.";
-    for (NSView* view in @[_preoperativeLabel, _followupLabel, _followupSlice]) [content addSubview:view];
+    for (NSView* view in @[_followupLabel, _followupSlice]) [_findingPane addSubview:view];
     [_followupSlice setFocused:_focused animated:NO];
     _compareFollowup.title = @"Hide follow-up";
+    [self updateReviewControls];
     [self updateSlice:nil];
 }
 
 - (void)closeFollowupComparison {
     [_followupSlice setFocused:NO animated:NO];
-    for (NSView* view in @[_followupSlice, _preoperativeLabel, _followupLabel]) [view removeFromSuperview];
+    [_followupSlice removeFromSuperview];
+    [_followupLabel removeFromSuperview];
     _followupSlice = nil;
-    _preoperativeLabel = nil;
     _followupLabel = nil;
-    const NSRect bounds = _sheet.contentView.bounds;
-    _slice.frame = NSMakeRect(22, 112, NSWidth(bounds) - 44, NSHeight(bounds) - 268);
+    _mriPaneTitle.stringValue = @"Source MRI";
+    _findingPaneTitle.hidden = NO;
     _compareFollowup.title = @"Compare follow-up";
+    [self updateReviewControls];
     [self updateSlice:nil];
 }
 
@@ -2287,6 +2381,13 @@ std::shared_ptr<StudyDownload> newStudyDownload() {
     _targetPicker = nil;
     _caseSummary = nil;
     _contourReviewStatus = nil;
+    _mriPaneTitle = nil;
+    _findingPane = nil;
+    _findingPaneTitle = nil;
+    _findingPlaceholder = nil;
+    _findingState = nil;
+    _findingGuidance = nil;
+    _findingAction = nil;
     _caseReview = nil;
     [_window endSheet:_sheet returnCode:response];
     _sheet = nil;
