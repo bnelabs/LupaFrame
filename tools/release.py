@@ -200,8 +200,12 @@ def smoke_desktop(binary, system, arch, launcher=None):
             "initialCase": "Meningioma consultation",
             "case": "VS-SEG-101 · CC BY 4.0",
             "source": "https://doi.org/10.7937/TCIA.9YTJ-5Q73",
+            "sourceVisible": True,
+            "sourceHeldDuringSwitch": True,
+            "sourceFocused": True,
             "before": "Axial slice 26 of 105 · RAS 24.2, 16.5, -28.6 mm",
             "after": "Axial slice 27 of 105 · RAS 24.2, 16.5, -27.1 mm",
+            "returned": "Axial slice 26 of 105 · RAS 24.2, 16.5, -28.6 mm",
             "hasScan": True,
             "printSlice": "Slice 27 / 105",
         }

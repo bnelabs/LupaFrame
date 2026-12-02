@@ -10,6 +10,7 @@
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="i-frame" viewBox="0 0 24 24"><path d="M5 13V5h8m6 6v8h-8"/><circle cx="12" cy="12" r="1.2"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m3 11 9 4.5 9-4.5M3 15.5l9 4.5 9-4.5"/></symbol>
     <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></symbol>
     <symbol id="i-reset" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 1-2.4-5.7L21 8m0-5v5h-5"/></symbol>
@@ -22,10 +23,10 @@
 
   <header class="masthead">
     <div class="header-inner">
-      <a class="brand" href="/" aria-label="LupaFrame home"><svg><use href="#i-layers"/></svg><span>LupaFrame</span></a>
+      <a class="brand" href="/" aria-label="LupaFrame home"><svg aria-hidden="true"><use href="#i-frame"/></svg><span>LupaFrame<small>Find it together.</small></span></a>
       <div class="header-actions">
-        <label class="case-label" for="case-list">Demo case</label>
-        <select id="case-list" aria-label="Demo case" disabled></select>
+        <label class="case-label" for="case-list">Case</label>
+        <select id="case-list" disabled></select>
         <button class="button secondary" id="open-atlas" type="button">
           <svg aria-hidden="true"><use href="#i-layers"/></svg><span>Nerve atlas</span>
         </button>
@@ -40,15 +41,46 @@
   </header>
 
   <main class="main">
-    <div class="page-heading">
+    <div class="page-heading" id="case-summary" hidden>
       <h1 id="case-title">Meningioma consultation</h1>
-      <p>Work in progress. Use the bundled practice cases for evaluation.</p>
+      <div class="case-facts"><p id="source-identity"></p><p id="contour-status"></p></div>
     </div>
     <p class="loading" id="case-status" role="status">Loading the demo scan…</p>
     <div class="workspace" id="workspace" hidden>
+      <section class="panel scan-panel" aria-labelledby="scan-heading">
+        <div class="panel-header">
+          <h2 id="scan-heading" tabindex="-1">Source MRI</h2>
+          <button class="button primary" id="finding-to-scan" type="button">Finding → Scan</button>
+        </div>
+        <div class="scan-planes" role="group" aria-label="MRI plane">
+          <button type="button" id="axial" aria-pressed="true">Axial</button>
+          <button type="button" id="coronal" aria-pressed="false">Coronal</button>
+          <button type="button" id="sagittal" aria-pressed="false">Sagittal</button>
+        </div>
+        <div class="scan-stage">
+          <canvas id="mri" role="img" aria-label="MRI slice with the finding outline and a linked crosshair."></canvas>
+          <span id="scan-top" class="scan-edge top" aria-hidden="true">A</span>
+          <span id="scan-right" class="scan-edge right" aria-hidden="true">L</span>
+          <span id="scan-bottom" class="scan-edge bottom" aria-hidden="true">P</span>
+          <span id="scan-left" class="scan-edge left" aria-hidden="true">R</span>
+        </div>
+        <div class="scan-controls">
+          <input type="range" id="clinical-slice" aria-label="MRI slice" min="1" value="1" max="1">
+          <div class="scan-position">
+            <output id="slice-position" for="clinical-slice" aria-live="off"></output>
+            <label class="toggle"><input id="show-finding" type="checkbox" checked><span class="switch"></span>Finding outline</label>
+            <button type="button" class="button secondary playback" id="play-sections" aria-pressed="false">Play sections</button>
+            <div class="arrows">
+              <button class="button secondary icon-button" type="button" id="previous-slice" aria-label="Previous slice"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
+              <button class="button secondary icon-button" type="button" id="next-slice" aria-label="Next slice"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="panel model-panel" aria-labelledby="model-heading">
         <div class="panel-header">
-          <h2 id="model-heading">3D view</h2>
+          <h2 id="model-heading">3D finding</h2>
           <button type="button" class="button secondary" id="reset-view">
             <svg aria-hidden="true"><use href="#i-reset"/></svg><span>Reset view</span>
           </button>
@@ -60,39 +92,22 @@
             <span id="orient-p">P</span><span id="orient-s">S</span><span id="orient-i">I</span>
           </div>
           <p class="canvas-message" id="no-webgl" hidden>3D needs WebGL 2. You can still explore the MRI and download a cross-section.</p>
-          <span class="canvas-hint" aria-hidden="true">Drag to turn · Scroll to zoom</span>
+          <span class="canvas-hint" id="model-hint" aria-hidden="true">Drag to turn · Scroll to zoom</span>
         </div>
-        <div class="layers" aria-label="Visible 3D layers">
+        <div class="layers" id="model-layers" role="group" aria-label="Visible 3D layers">
           <label class="toggle" title="The brain is translucent while the finding is shown."><input id="show-brain" type="checkbox" checked><span class="switch"></span>Brain</label>
-          <label class="toggle finding-toggle"><input id="show-finding" type="checkbox" checked><span class="switch"></span>Finding</label>
           <label class="toggle"><input id="show-plane" type="checkbox" checked><span class="switch"></span>Slice plane</label>
           <label class="toggle"><input id="cutaway" type="checkbox"><span class="switch"></span>Cutaway</label>
         </div>
       </section>
 
-      <section class="panel scan-panel" aria-labelledby="scan-heading">
-        <div class="panel-header"><h2 id="scan-heading">3D cross-section</h2></div>
-        <div class="scan-planes" aria-label="Direction of the cross-section">
-          <button type="button" id="axial" aria-pressed="true">Top-down</button>
-          <button type="button" id="coronal" aria-pressed="false">Front</button>
-          <button type="button" id="sagittal" aria-pressed="false">Side</button>
-        </div>
+      <details class="panel section-tools" id="section-tools">
+        <summary>Color cross-section</summary>
         <div class="section-stage live-section">
           <canvas id="live-section" role="img" aria-label="Color 3D section from the selected scan, with the finding highlighted."></canvas>
           <p class="canvas-message" id="live-section-message" hidden></p>
         </div>
-        <div class="scan-controls">
-          <input type="range" id="slice" aria-label="Cross-section depth" min="1" value="1" max="1">
-          <div class="scan-position">
-            <output id="slice-position" for="slice">–</output>
-            <button type="button" class="button secondary playback" id="play-sections" aria-pressed="false">Play sections</button>
-            <div class="arrows">
-              <button class="button secondary icon-button" type="button" id="previous-slice" aria-label="Previous slice"><svg><use href="#i-left"/></svg></button>
-              <button class="button secondary icon-button" type="button" id="next-slice" aria-label="Next slice"><svg><use href="#i-right"/></svg></button>
-            </div>
-          </div>
-        </div>
-      </section>
+      </details>
 
       <section class="panel guide-panel" aria-labelledby="guide-heading">
         <div class="panel-header"><h2 id="guide-heading">Walkthrough</h2></div>
@@ -111,7 +126,7 @@
         </div>
       </section>
     </div>
-    <footer>Educational demo</footer>
+    <footer>Work in progress · Educational evaluation</footer>
   </main>
 
   <dialog id="clinician-dialog" class="dialog clinician-dialog" aria-labelledby="clinician-heading">
@@ -127,7 +142,7 @@
       <div><dt>Mask measurements</dt><dd id="data-volume"></dd></div>
       <div><dt>Preparation</dt><dd id="data-preparation"></dd></div>
       <div><dt>Display convention</dt><dd>Axial and coronal use radiological convention (patient right on the screen’s left). Sagittal shows anterior on the left. 3D directions follow the model as it turns.</dd></div>
-      <div><dt>Color cross-section</dt><dd>Section colors follow the display window of the MRI. The coral outline follows the published mask.</dd></div>
+      <div><dt>Color cross-section</dt><dd>Section colors follow the display window of the MRI. The coral outline follows the supplied mask.</dd></div>
     </dl>
     <div class="clinical-tools">
       <button type="button" class="button secondary" id="open-mechanics">Mechanics lab</button>
@@ -136,18 +151,6 @@
       <p class="field-note">Choose a LupaFrame case file. You can also select the four prepared files together.</p>
       <p class="field-note" id="import-status" role="status"></p>
     </div>
-    <section class="clinical-scan" aria-labelledby="clinical-scan-heading">
-      <h3 id="clinical-scan-heading">Source MRI</h3>
-      <div class="scan-stage">
-        <canvas id="mri" role="img" aria-label="MRI slice with the finding outline and a linked crosshair."></canvas>
-        <span id="scan-top" class="scan-edge top" aria-hidden="true">A</span>
-        <span id="scan-right" class="scan-edge right" aria-hidden="true">L</span>
-        <span id="scan-bottom" class="scan-edge bottom" aria-hidden="true">P</span>
-        <span id="scan-left" class="scan-edge left" aria-hidden="true">R</span>
-      </div>
-      <label for="clinical-slice">MRI slice</label>
-      <input type="range" id="clinical-slice" min="1" value="1" max="1">
-    </section>
   </dialog>
 
   <dialog id="atlas-dialog" class="dialog atlas-dialog" aria-labelledby="atlas-heading">

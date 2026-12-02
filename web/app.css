@@ -28,7 +28,8 @@ button, input, select { font: inherit; }
 a { color: var(--green); }
 button { cursor: pointer; }
 button:disabled { opacity: .53; cursor: default; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-visible,
+summary:focus-visible, #scan-heading:focus-visible {
   outline: 3px solid #2c826d;
   outline-offset: 3px;
 }
@@ -77,26 +78,28 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .brand { color: #10382d; text-decoration: none; display: inline-flex; align-items: center; gap: 15px; font-size: clamp(24px, 2.1vw, 34px); font-weight: 780; letter-spacing: -.062em; }
 .brand svg { color: var(--green); stroke-width: 1.45; font-size: 1.12em; }
-.header-actions { display: flex; align-items: center; gap: clamp(8px, 1.2vw, 18px); }
+.brand small { display: block; color: var(--muted); font-size: .76rem; font-weight: 620; letter-spacing: 0; }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(8px, 1.2vw, 18px); }
 .case-label { color: var(--ink); padding-right: 18px; border-right: 1px solid var(--line); white-space: nowrap; }
 .header-actions .primary { padding-inline: 1.15em; }
-#case-list { max-width: min(182px, 36vw); min-height: 41px; padding: .35em .55em; border: 1px solid var(--line); border-radius: 8px; background: #fafcf9; color: var(--ink); }
+#case-list { max-width: min(240px, 60vw); min-height: 41px; padding: .35em .55em; border: 1px solid var(--line); border-radius: 8px; background: #fafcf9; color: var(--ink); }
 
 .main { margin: auto; max-width: 1660px; padding-inline: clamp(14px, 1.14vw, 20px); }
-.page-heading { margin: clamp(30px, 2.7vw, 43px) clamp(4px, 1.18vw, 18px) clamp(24px, 2.35vw, 36px); }
+.page-heading { margin: clamp(20px, 2.3vw, 36px) clamp(4px, 1.18vw, 18px) 20px; }
 h1, h2, h3, p { margin: 0; }
-h1 { font-size: clamp(2.1rem, 3.74vw, 3.65rem); font-weight: 785; line-height: 1.06; letter-spacing: -.055em; }
-.page-heading p { margin-top: 9px; font-size: clamp(1.12rem, 1.75vw, 1.65rem); letter-spacing: -.027em; color: #293d35; }
+h1 { font-size: clamp(1.8rem, 3.25vw, 3.15rem); font-weight: 785; line-height: 1.1; letter-spacing: -.047em; }
+.case-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-top: 10px; color: var(--muted); font-size: .94rem; }
+#source-identity { overflow-wrap: anywhere; }
+#contour-status { color: var(--ink); font-weight: 650; }
 .loading { margin: 35px 18px; color: var(--muted); }
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.44fr) minmax(0, 1.04fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
   gap: 12px;
   align-items: stretch;
 }
 .panel {
   min-width: 0;
-  min-height: clamp(480px, 66vh, 690px);
   display: flex;
   flex-direction: column;
   padding: clamp(12px, .92vw, 15px);
@@ -113,7 +116,7 @@ h1 { font-size: clamp(2.1rem, 3.74vw, 3.65rem); font-weight: 785; line-height: 1
   overflow: hidden;
   background: radial-gradient(ellipse at 48% 41%, #edf3ec 0%, #e3ede5 63%, #dce8df 100%);
 }
-.model-stage { min-height: 330px; flex: 1; margin-top: 15px; }
+.model-stage { min-height: 330px; flex: 1; }
 .model-stage canvas, .section-stage canvas { width: 100%; height: 100%; position: absolute; inset: 0; display: block; }
 .model-stage canvas { cursor: grab; touch-action: none; }
 .model-stage canvas:active { cursor: grabbing; }
@@ -130,24 +133,28 @@ h1 { font-size: clamp(2.1rem, 3.74vw, 3.65rem); font-weight: 785; line-height: 1
 .toggle input:checked + .switch { background: #216652; justify-content: flex-end; }
 .toggle input:focus-visible + .switch { outline: 3px solid #2c826d; outline-offset: 3px; }
 
-.scan-planes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 9px 5px 17px; }
+.scan-planes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 2px 0 10px; }
 .scan-planes button { min-height: 36px; border: 1px solid #d1d9d3; background: #f8faf7; border-radius: 9px; color: var(--ink); font-size: clamp(.82rem, 1.13vw, 1rem); font-weight: 620; }
 .scan-planes button:hover { background: #e8f0e8; }
 .scan-planes button[aria-pressed="true"] { background: var(--green); color: white; border-color: var(--green); }
-.scan-stage { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: #101211; border-radius: 11px; overflow: hidden; }
-.scan-stage canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.scan-stage { position: relative; width: 100%; height: clamp(240px, 50vh, 590px); background: #101211; border-radius: 11px; overflow: hidden; }
+.scan-stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: crosshair; }
 .scan-edge { position: absolute; color: #fff; font-weight: 670; font-size: clamp(.81rem, 1.25vw, 1.12rem); pointer-events: none; text-shadow: 0 1px 4px #000; line-height: 1; }
 .scan-edge.top { top: 9px; left: 50%; transform: translateX(-50%); }
 .scan-edge.bottom { bottom: 9px; left: 50%; transform: translateX(-50%); }
 .scan-edge.left { left: 9px; top: 50%; transform: translateY(-50%); }
 .scan-edge.right { right: 9px; top: 50%; transform: translateY(-50%); }
 .scan-controls { padding: 14px 7px 3px; margin-top: auto; }
-#slice { width: 100%; margin: 0 0 11px; min-height: 28px; accent-color: var(--green); cursor: pointer; }
-.scan-position { display: flex; align-items: center; gap: 8px; min-height: 42px; font-size: clamp(.89rem, 1.13vw, 1.06rem); }
-.scan-position output { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #f8faf7; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#clinical-slice { width: 100%; margin: 0 0 7px; min-height: 28px; accent-color: var(--green); cursor: pointer; }
+.scan-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 42px; font-size: .93rem; }
+.scan-position output { font-weight: 650; font-variant-numeric: tabular-nums; }
 .arrows { margin-left: auto; display: flex; gap: 7px; }
 .arrows .button { min-height: 37px; min-width: 37px; }
 
+.section-tools, .guide-panel { grid-column: 1 / -1; }
+.section-tools { display: block; }
+.section-tools summary { cursor: pointer; font-weight: 670; padding: 4px 6px; border-radius: 5px; }
+.section-tools .live-section { max-width: 520px; margin: 12px auto 0; }
 .guide-panel { padding-inline: clamp(15px, 1.45vw, 23px); }
 .guide-panel .panel-header { padding-inline: 0; }
 .steps { list-style: none; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 13px 0 0; padding: 0 0 23px; border-bottom: 1px solid var(--line); }
@@ -158,9 +165,9 @@ h1 { font-size: clamp(2.1rem, 3.74vw, 3.65rem); font-weight: 785; line-height: 1
 .steps [aria-current="step"] { color: var(--ink); font-weight: 710; }
 .steps [aria-current="step"] .step-dot { border: 5px solid var(--green); }
 .steps button:hover .step-dot { border-color: var(--green); }
-.step-copy { padding-block: 23px 34px; }
-.step-copy h3 { margin-bottom: clamp(14px, 2vw, 30px); font-size: clamp(1.4rem, 2.15vw, 2.05rem); line-height: 1.12; font-weight: 760; letter-spacing: -.04em; }
-.step-copy p { font-size: clamp(1.14rem, 1.94vw, 1.84rem); line-height: 1.35; letter-spacing: -.022em; }
+.step-copy { max-width: 74ch; padding-block: 20px 22px; }
+.step-copy h3 { margin-bottom: 10px; font-size: 1.4rem; line-height: 1.12; font-weight: 760; letter-spacing: -.024em; }
+.step-copy p { font-size: 1.12rem; line-height: 1.45; }
 .guide-actions { margin-top: auto; padding-top: 16px; display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); }
 .guide-actions .primary { min-width: 98px; }
 footer { color: #465b53; font-size: .91rem; margin: 30px 5px 0; border-top: 1px solid #c6d1c9; padding: 12px 12px 21px; }
@@ -198,10 +205,6 @@ body:has(dialog[open]) { overflow: hidden; }
 .clinical-data dt { color: var(--muted); font-weight: 640; }
 .clinical-data dd { margin: 0; line-height: 1.47; overflow-wrap: anywhere; }
 #data-case { display: block; margin-top: 3px; }
-.clinical-scan { margin-top: 23px; }
-.clinical-scan h3 { margin-bottom: 10px; }
-.clinical-scan .scan-stage { max-width: 475px; margin-bottom: 10px; }
-.clinical-scan input { display: block; width: min(475px, 100%); accent-color: var(--green); }
 .atlas-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(215px, .8fr); gap: 24px; }
 .atlas-stage { min-height: 460px; margin-top: 0; }
 .atlas-parts h3 { margin-bottom: 13px; }
@@ -220,20 +223,11 @@ body:has(dialog[open]) { overflow: hidden; }
 .mechanics-result output { color: var(--green); font-size: 2rem; font-variant-numeric: tabular-nums; font-weight: 720; }
 .mechanics-controls .button { justify-self: start; }
 
-@media (max-width: 1080px) {
-  .workspace { grid-template-columns: minmax(0, 1.26fr) minmax(0, 1fr); }
-  .guide-panel { grid-column: 1 / -1; min-height: auto; }
-  .steps { margin-top: 0; }
-  .step-copy { padding-block: 20px 26px; }
-  .step-copy h3 { margin-bottom: 10px; }
-}
 @media (min-width: 1081px) and (max-height: 840px) {
   .header-inner { min-height: 60px; }
   .page-heading { margin-block: 25px 23px; }
-  .page-heading h1 { font-size: clamp(2rem, 3.45vw, 3.3rem); }
-  .panel { min-height: 0; }
   .panel-header { min-height: 42px; }
-  .model-stage { min-height: 295px; margin-top: 7px; }
+  .model-stage { min-height: 295px; }
   .atlas-stage { min-height: 418px; margin-top: 0; }
   .live-section { aspect-ratio: 1.15; }
   .scan-controls { padding-top: 9px; }
@@ -244,7 +238,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .guide-actions { padding-top: 11px; }
 }
 @media (max-width: 650px) {
-  .masthead .case-label { display: none; }
+  .masthead .case-label { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   .header-inner { min-height: 62px; padding: 8px 12px; flex-wrap: wrap; }
   .header-actions { flex-wrap: wrap; }
   .brand { gap: 7px; }
@@ -255,7 +249,6 @@ body:has(dialog[open]) { overflow: hidden; }
   .page-heading { margin-block: 25px 23px; }
   .workspace, .print-layout, .atlas-layout { grid-template-columns: minmax(0, 1fr); }
   .atlas-stage { min-height: 295px; }
-  .panel { min-height: auto; }
   .model-stage { margin-top: 6px; min-height: 300px; }
   .layers { min-height: 56px; padding: 10px 1px 1px; gap: 7px; }
   .switch { width: 36px; height: 21px; }
